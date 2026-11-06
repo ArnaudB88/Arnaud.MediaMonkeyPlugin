@@ -23,7 +23,7 @@ npm install   # REQUIRED once before the first test run; node_modules is gitigno
 npm test      # runs jest
 ```
 - **Always run `npm install` before the first `npm test`** in a fresh checkout, or Jest will not be found.
-- Expected result: **2 test suites, 32 tests, all passing** (~0.5 s).
+- Expected result: **2 test suites, 34 tests, all passing** (~0.5 s).
 - **Known noise, NOT a failure:** Jest writes to stderr, so PowerShell wraps the output in a red `node.exe : ... NativeCommandError`. Judge success only by the `Test Suites: N passed` / `Tests: N passed` summary lines, never by the presence of red text. Exit code is 0 on success.
 - **Offline safety:** `__tests__/lyricsSearch_add.parsing.test.js` reads cached HTML fixtures from `resources/*.html`; existing Genius integration cases fetch and cache a missing HTML fixture. Keep each song-specific case paired with its expected `resources/<song>.txt` output so tests can run offline. **Do NOT delete the HTML fixtures** — a missing integration fixture triggers a Genius.com fetch (30 s timeout).
 - **New song fixtures:** Ask the user for the exact Genius URL before adding a real-song parsing test; do not guess or search for it. Once supplied, declare the URL and use `getHtml(url, fixturePath)` so the first test run fetches and caches the HTML. Keep the paired TXT as the reviewed expected output, and only store content the project is authorized to retain.

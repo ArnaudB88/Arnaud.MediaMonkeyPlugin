@@ -14,6 +14,9 @@ const FIXTURE_PATH_GUILT_TRIP_DUSK = path.resolve(__dirname, '../resources/Guilt
 const GENIUS_URL_METALLICA_WELCOME_HOME_SANITARIUM = 'https://genius.com/Metallica-welcome-home-sanitarium-lyrics';
 const FIXTURE_PATH_METALLICA_WELCOME_HOME_SANITARIUM = path.resolve(__dirname, '../resources/Metallica-welcome-home-sanitarium-lyrics.html');
 
+const GENIUS_URL_MARILYN_MANSON_IRRESPONSIBLE_HATE_ANTHEM = 'https://genius.com/Marilyn-manson-irresponsible-hate-anthem-lyrics';
+const FIXTURE_PATH_MARILYN_MANSON_IRRESPONSIBLE_HATE_ANTHEM = path.resolve(__dirname, '../resources/Marilyn-manson-irresponsible-hate-anthem-lyrics.html');
+
 /**
  * Fetches the raw HTML of a URL, following up to one redirect.
  */
@@ -117,6 +120,27 @@ describe('rGenius.onSuccess – Metallica: Welcome Home (Sanitarium)', () => {
   test('matches the expected output fixture', () => {
     const expectedLyrics = fs
       .readFileSync(path.resolve(__dirname, '../resources/Metallica-welcome-home-sanitarium-lyrics.txt'), 'utf8')
+      .replace(/\r\n/g, '\n')
+      .trim();
+
+    expect(lyrics).toBe(expectedLyrics);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Regression test – Marilyn Manson: Irresponsible Hate Anthem
+// ---------------------------------------------------------------------------
+describe('rGenius.onSuccess – Marilyn Manson: Irresponsible Hate Anthem', () => {
+  let lyrics;
+
+  beforeAll(async () => {
+    const html = await getHtml(GENIUS_URL_MARILYN_MANSON_IRRESPONSIBLE_HATE_ANTHEM, FIXTURE_PATH_MARILYN_MANSON_IRRESPONSIBLE_HATE_ANTHEM);
+    lyrics = parseLyrics(html);
+  }, 30_000);
+
+  test('matches the expected output fixture', () => {
+    const expectedLyrics = fs
+      .readFileSync(path.resolve(__dirname, '../resources/Marilyn-manson-irresponsible-hate-anthem-lyrics.txt'), 'utf8')
       .replace(/\r\n/g, '\n')
       .trim();
 

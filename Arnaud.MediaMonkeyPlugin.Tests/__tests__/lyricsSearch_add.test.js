@@ -109,6 +109,11 @@ describe('rGenius.formatArtist / rGenius.formatTitle', () => {
   test('formats Welcome Home (Sanitarium) for Genius', () => {
     expect(rGenius.formatTitle('Welcome Home (Sanitarium)')).toBe('welcome-home-sanitarium');
   });
+
+  test('formats Marilyn Manson - Irresponsible Hate Anthem for Genius', () => {
+    expect(rGenius.formatArtist('Marilyn Manson')).toBe('marilyn-manson');
+    expect(rGenius.formatTitle('Irresponsible Hate Anthem')).toBe('irresponsible-hate-anthem');
+  });
 });
 
 // ---------------------------------------------------------------------------
