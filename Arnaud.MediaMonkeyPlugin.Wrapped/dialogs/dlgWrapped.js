@@ -28,6 +28,7 @@ var WRAPPED_SLIDE_RACE = 0;
 var WRAPPED_SLIDE_QUIZ = 3;
 var WRAPPED_AUTO_ADVANCE_MS = 8000;  // time on one slide while playing
 var WRAPPED_RACE_STEP_MS = 700;      // one month of the artist race
+var WRAPPED_RACE_START_DELAY_MS = 1000; // January stays still this long before the race starts
 var WRAPPED_RACE_HOLD_MS = 3000;     // time on the race's final month before moving on
 var WRAPPED_QUIZ_POOL = 10;          // the quiz picks its wrong answers from the top 10
 var WRAPPED_PICTURE_SIZE = 300;
@@ -288,11 +289,12 @@ function wrappedRenderHighlightsHtml(stats) {
     rows.push([wrappedT('Longest streak'), streak ? wrappedStreakText(streak) : none]);
 
     // onRepeat is set whenever there is a play; one play of a song on a day is not "on repeat", so hide it then.
+    // Shown only with the top lists (same reveal button): it is often the quiz answer.
     var repeat = stats.onRepeat;
     if (repeat && Number(repeat.plays) >= 2) {
         rows.push([wrappedT('On repeat'),
             wrappedOrUnknown(repeat.title) + ' — ' + wrappedOrUnknown(repeat.artist) + ' · ' +
-            wrappedFormat(wrappedT('%s on %s'), [wrappedPlaysText(repeat.plays), wrappedFormatDayKey(repeat.date)])]);
+            wrappedFormat(wrappedT('%s on %s'), [wrappedPlaysText(repeat.plays), wrappedFormatDayKey(repeat.date)]), 'wrappedOnRepeat']);
     }
 
     var fresh = stats.newThisYear || { tracks: 0, plays: 0 };
@@ -300,7 +302,7 @@ function wrappedRenderHighlightsHtml(stats) {
         wrappedPlural(fresh.tracks, '1 track added', '%s tracks added') + ' · ' + wrappedPlaysText(fresh.plays)]);
 
     var body = rows.map(function (r) {
-        return '<div class="wrappedRow"><div class="wrappedRowLabel">' + wrappedEscapeHtml(r[0]) + '</div>' +
+        return '<div class="wrappedRow"' + (r[2] ? ' id="' + r[2] + '" hidden' : '') + '><div class="wrappedRowLabel">' + wrappedEscapeHtml(r[0]) + '</div>' +
             '<div class="wrappedRowValue">' + wrappedEscapeHtml(r[1]) + '</div></div>';
     }).join('');
     return wrappedRenderCard(wrappedT('Highlights'), body);
@@ -325,8 +327,12 @@ function wrappedRenderCardsHtml(stats) {
         return { name: wrappedOrUnknown(g.name), detail: wrappedPlaysText(g.plays) };
     });
 
+    // The top lists stay hidden until asked for: they would spoil the artist race and the song quiz.
     return wrappedRenderTotalsHtml(stats.totals) +
-        '<div class="wrappedGrid">' +
+        '<button type="button" class="wrappedRevealButton" data-wrapped-action="toplists" aria-expanded="false" aria-controls="wrappedTopLists' +
+        (stats.onRepeat && Number(stats.onRepeat.plays) >= 2 ? ' wrappedOnRepeat' : '') + '">' +
+        wrappedEscapeHtml(wrappedT('Show your top lists')) + '</button>' +
+        '<div class="wrappedGrid" id="wrappedTopLists" hidden>' +
         wrappedRenderTopList(wrappedT('Top artists'), artists) +
         wrappedRenderTopList(wrappedT('Top tracks'), tracks) +
         wrappedRenderTopList(wrappedT('Top albums'), albums) +
@@ -870,7 +876,7 @@ function init(params) {
 
     function scheduleRaceStep() {
         cancel(state.raceTimer);
-        state.raceTimer = later(raceStep, WRAPPED_RACE_STEP_MS);
+        state.raceTimer = later(raceStep, WRAPPED_RACE_STEP_MS + (state.raceMonth === 0 ? WRAPPED_RACE_START_DELAY_MS : 0));
     }
 
     function raceStep() {
@@ -1119,6 +1125,16 @@ function init(params) {
             answerQuiz(Number(target.getAttribute('data-quiz-index')));
         else if (action === 'replay' && state.current === WRAPPED_SLIDE_RACE)
             startRace();
+        else if (action === 'toplists') {
+            var show = target.getAttribute('aria-expanded') !== 'true';
+            target.getAttribute('aria-controls').split(' ').forEach(function (id) {
+                var el = UI.wrappedContent.querySelector('#' + id);
+                if (el)
+                    el.hidden = !show;
+            });
+            target.setAttribute('aria-expanded', String(show));
+            target.textContent = show ? wrappedT('Hide your top lists') : wrappedT('Show your top lists');
+        }
     });
 
     window.localListen(UI.wrappedContent, 'keydown', function (e) {

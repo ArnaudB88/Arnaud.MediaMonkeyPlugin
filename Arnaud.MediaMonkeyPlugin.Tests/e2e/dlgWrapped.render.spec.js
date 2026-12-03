@@ -60,9 +60,14 @@ test('renders the stats page with every card', async ({ page }) => {
     document.getElementById('content').innerHTML = window.wrappedRenderStatsHtml(stats);
   }, STATS);
   await expect(page.locator('.wrappedTitle')).toHaveText('Your 2026 in music');
-  for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres', 'Plays per month', 'Highlights']) {
+  for (const title of ['Plays per month', 'Highlights']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
+  // The top lists are in the page but hidden until asked for (they would spoil the race and the quiz).
+  for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres']) {
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeHidden();
+  }
+  await expect(page.getByRole('button', { name: 'Show your top lists' })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.wrappedMonth')).toHaveCount(12);
 });
 
@@ -72,7 +77,7 @@ test('library text is shown as text, never run as HTML', async ({ page }) => {
   await page.evaluate((stats) => {
     document.getElementById('content').innerHTML = window.wrappedRenderPageHtml(stats, 0, {});
   }, STATS);
-  await expect(page.locator('.wrappedList').getByText('<img src=x onerror=alert(1)>')).toBeVisible();
+  await expect(page.locator('.wrappedList').getByText('<img src=x onerror=alert(1)>')).toBeAttached(); // in the (hidden) top lists
   await expect(page.locator('#content img')).toHaveCount(0);
   expect(dialogs).toEqual([]);
 });
@@ -195,13 +200,15 @@ test('init: names the Year box, shows the story, footer and status', async ({ pa
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
 });
 
-test('init: the race steps one month per 700 ms, then auto-advance moves on', async ({ page }) => {
+test('init: the race waits 1 s, steps one month per 700 ms, then auto-advance moves on', async ({ page }) => {
   await openDialog(page);
   const month = page.locator('.wrappedRaceMonth');
   await expect(month).toHaveText('January');
   // January: the escaped "<img ...>" artist leads; by June Adele does.
   await expect(page.locator('[data-race-part="list"] li').first()).toHaveText('<img src=x onerror=alert(1)>: 30 plays');
-  await page.clock.runFor(700);
+  await page.clock.runFor(1000 + 699);
+  await expect(month).toHaveText('January'); // the start is delayed by one second
+  await page.clock.runFor(1);
   await expect(month).toHaveText('February');
   await page.clock.runFor(700 * 4);
   await expect(month).toHaveText('June');
@@ -219,7 +226,7 @@ test('init: the race steps one month per 700 ms, then auto-advance moves on', as
 
 test('init: Pause stops the race and the auto-advance; Play resumes', async ({ page }) => {
   await openDialog(page);
-  await page.clock.runFor(700);
+  await page.clock.runFor(1000 + 700);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused();
   await page.clock.runFor(30000);
@@ -281,7 +288,7 @@ test('init: reduced motion shows the final race month with Replay, and nothing m
   await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
   await page.getByRole('button', { name: 'Replay' }).click();
   await expect(page.locator('.wrappedRaceMonth')).toHaveText('January');
-  await page.clock.runFor(700 * 11);
+  await page.clock.runFor(1000 + 700 * 11);
   await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
 });

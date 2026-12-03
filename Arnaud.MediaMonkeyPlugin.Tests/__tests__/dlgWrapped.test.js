@@ -105,10 +105,20 @@ describe('wrappedRenderStatsHtml', () => {
   test('hides "On repeat" for a single play and shows it from two plays', () => {
     expect(ctx.wrappedRenderStatsHtml(base)).not.toContain('On repeat');
     expect(ctx.wrappedRenderStatsHtml({ ...base, onRepeat: { ...base.onRepeat, plays: 2 } })).toContain('On repeat');
+    // Without the row, the reveal button only controls the top lists (no reference to a missing element).
+    expect(ctx.wrappedRenderStatsHtml(base)).toContain('aria-controls="wrappedTopLists"');
   });
 
   test('a year without plays shows a message', () => {
     expect(ctx.wrappedRenderStatsHtml({ ...base, totals: { ...base.totals, plays: 0 } })).toContain('No plays recorded in 2026');
+  });
+
+  test('the top lists are hidden behind a collapsed "Show your top lists" button', () => {
+    const html = ctx.wrappedRenderStatsHtml(sampleStats());
+    expect(html).toMatch(/<button type="button" class="wrappedRevealButton" data-wrapped-action="toplists" aria-expanded="false" aria-controls="wrappedTopLists wrappedOnRepeat">Show your top lists<\/button>/);
+    expect(html).toMatch(/<div class="wrappedRow" id="wrappedOnRepeat" hidden><div class="wrappedRowLabel">On repeat</);
+    expect(html).toMatch(/<div class="wrappedGrid" id="wrappedTopLists" hidden>/);
+    expect(html.indexOf('Top artists')).toBeGreaterThan(html.indexOf('id="wrappedTopLists"'));
   });
 
   test('card titles are real headings and no text uses opacity', () => {

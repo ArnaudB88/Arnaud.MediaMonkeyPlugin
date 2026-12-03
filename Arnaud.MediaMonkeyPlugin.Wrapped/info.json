@@ -2,7 +2,7 @@
     "title": "Wrapped",
     "id": "arnaud-wrapped",
     "description": "Your year in music: top artists, tracks, albums and genres, listening time, streaks and more, calculated from your play history. Read-only: it never changes your library.",
-    "version": "0.0.2",
+    "version": "0.0.4",
     "minAppVersion": "5.0.4",
     "type": "general",
     "author": "ArnaudB88",

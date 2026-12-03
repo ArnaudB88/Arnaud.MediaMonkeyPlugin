@@ -59,6 +59,16 @@ for (const skin of ['light', 'dark']) {
       await expect(page.locator('.wrappedSlide')).toHaveCount(3);
       expect(await wideLabel(page)).toBe('1 of 6: Artist race');
       await expect(page.getByRole('group', { name: '2 of 6: Your top artist' })).toBeVisible();
+      // The top lists stay hidden until the button is clicked, so they cannot spoil the race and the quiz.
+      for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres']) {
+        await expect(page.getByRole('heading', { name: title, exact: true })).toBeHidden();
+      }
+      const onRepeat = page.locator('.wrappedRow', { hasText: 'On repeat' });
+      await expect(onRepeat).toBeHidden(); // often the quiz answer
+      const reveal = page.getByRole('button', { name: 'Show your top lists' });
+      await reveal.click();
+      await expect(onRepeat).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Hide your top lists' })).toHaveAttribute('aria-expanded', 'true');
       for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres', 'Plays per month', 'Highlights']) {
         await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       }
@@ -113,7 +123,7 @@ for (const skin of ['light', 'dark']) {
       await openDemo(page, { skin });
       const month = page.locator('.wrappedRaceMonth');
       await expect(month).toHaveText('January');
-      await page.clock.runFor(700);
+      await page.clock.runFor(1000 + 700); // one second before the race starts
       await expect(month).toHaveText('February');
       await page.getByRole('button', { name: 'Pause', exact: true }).click();
       await page.clock.runFor(30000);
@@ -200,6 +210,7 @@ for (const skin of ['light', 'dark']) {
     });
 
     test('no WCAG 2.2 AA violations (axe-core) in any state of the dialog', async ({ page }) => {
+      test.slow(); // nine full axe scans: under parallel load this passes 30 s
       await openDemo(page, { skin });
       await expect(page.locator('.wrappedCarousel')).toBeVisible();
       // Stop the slideshow, then let the clock run again: axe-core needs working timers.
@@ -216,6 +227,9 @@ for (const skin of ['light', 'dark']) {
       await page.locator('.wrappedQuizOption').first().click();
       await expect(page.locator('.wrappedQuizResult')).toBeVisible();
       await expectNoA11yViolations(page, 'quiz answered');
+      await page.getByRole('button', { name: 'Show your top lists' }).click();
+      await expect(page.getByRole('heading', { name: 'Top artists', exact: true })).toBeVisible();
+      await expectNoA11yViolations(page, 'top lists shown');
       await yearBox(page).selectOption('2023');
       await expect(page.locator('[data-id="wrappedContent"]')).toHaveText('No plays recorded in 2023');
       await expectNoA11yViolations(page, 'empty year');
@@ -237,7 +251,7 @@ for (const skin of ['light', 'dark']) {
       // Let the dialog grow so every card is on screen at once (screenshots cannot see past the scroll area).
       await page.addStyleTag({ content: '.demoWindow { max-height: none; }' });
       await expect(page.locator('.wrappedCarousel')).toBeVisible();
-      await page.clock.runFor(700 * 11); // the race reaches December; the clock stays paused there
+      await page.clock.runFor(1000 + 700 * 11); // the race reaches December; the clock stays paused there
       await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
       await picturesLoaded(page);
       const shot = { animations: /** @type {'disabled'} */ ('disabled'), caret: /** @type {'hide'} */ ('hide') };
@@ -249,6 +263,8 @@ for (const skin of ['light', 'dark']) {
       await page.mouse.move(0, 0); // no hover styles
       await expect(page.locator('.wrappedCarousel')).toHaveScreenshot(`slides-top-songs-${skin}.png`, shot);
 
+      await page.getByRole('button', { name: 'Show your top lists' }).click();
+      await page.mouse.move(0, 0);
       const first = await page.locator('.wrappedTotals').boundingBox();
       const last = await page.locator('.wrappedCard').last().boundingBox();
       if (!first || !last) throw new Error('cards are not laid out');

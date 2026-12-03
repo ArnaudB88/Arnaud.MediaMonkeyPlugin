@@ -54,6 +54,8 @@
         .wrappedCard { border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; background-color: rgba(128, 128, 128, 0.08); padding: 8px 10px; margin-bottom: 10px; }
         .wrappedCardTitle { font-size: 0.85em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px 0; }
         .wrappedGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 10px; }
+        .wrappedGrid[hidden], .wrappedRow[hidden] { display: none; }
+        .wrappedRevealButton { font: inherit; color: inherit; background-color: rgba(128, 128, 128, 0.08); border: 1px solid currentColor; border-radius: 4px; padding: 4px 12px; margin: 0 0 10px 0; cursor: pointer; }
         .wrappedTotals { display: flex; flex-flow: row wrap; }
         .wrappedStat { flex: 1 1 110px; margin: 4px 8px 4px 0; }
         .wrappedStatValue { font-size: 1.6em; font-weight: bold; }
@@ -139,7 +141,7 @@
         .wrappedDot { width: 24px; height: 24px; padding: 0; border: 0; background-color: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
         .wrappedDot::before { content: ""; display: block; box-sizing: border-box; width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; }
         .wrappedDot[aria-current="true"]::before { width: 12px; height: 12px; background-color: currentColor; }
-        .wrappedCarousel:focus-visible, .wrappedControls button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+        .wrappedCarousel:focus-visible, .wrappedControls button:focus-visible, .wrappedRevealButton:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
         .wrappedSlide button:focus-visible { outline: 2px solid var(--wrapped-fg); outline-offset: 2px; }
         @media (max-width: 520px) {
             .wrappedSlideTrack { grid-template-columns: minmax(0, 1fr); }
