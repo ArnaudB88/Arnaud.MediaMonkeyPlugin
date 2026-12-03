@@ -19,7 +19,7 @@ MediaMonkey plugin suite (JavaScript + Jest tests, Visual Studio solution).
     - `e2e/dlgRecap.render.spec.js` – render functions + `init()` against an inline stand-in.
     - `e2e/demo.spec.js` – the demo page (`MusicRecap/demo/index.html` via `file://`), light and dark skin: slides, teaser, controls, quiz, reduced motion, years, Recalculate, pictures, axe-core WCAG 2.2 AA scan, screenshots (`e2e/demo.spec.js-snapshots/`).
   - Expected test count: all suites passing (see npm test).
-- **Arnaud.MediaMonkeyPlugin.MusicRecap** – "year in music" addon (MediaMonkey 5). Build: `.\build.ps1 -Plugin MusicRecap` → `Arnaud.MusicRecap.v<version>.mmip` (`.\build.ps1` alone still builds GeniusLyrics).
+- **Arnaud.MediaMonkeyPlugin.MusicRecap** – "year in music" addon (MediaMonkey 5). Build: `.\build.ps1 -Plugin MusicRecap` → `Arnaud.MusicRecap.v<version>.mmip` (`.\build.ps1` alone still builds GeniusLyrics). Features, data facts, cache rules and limits: `Arnaud.MediaMonkeyPlugin.MusicRecap/README.md`.
   - `actions_add.js` – only extension point: one action under Reports. `uninstall.js` – removes the cache folder.
   - `helpers/recapStats.js` (pure aggregation) → `recapData.js` (the single SELECT) → `recapCache.js` (JSON cache) → `recapImages.js` (artist image / album art from MediaMonkey's thumbnail cache via `getCachedThumb`, never downloads or saves). Load in this order, in MediaMonkey, in tests and in the demo.
   - Stats shape `RECAP_SCHEMA_VERSION = 3`: v1 fields plus `topArtists[].days`, `topTracks[].idSong/idAlbum`, `topAlbums[].idAlbum`, `quizTracks` (top 10) and `race.artists` (top 6, cumulative plays per month).

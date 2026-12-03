@@ -15,6 +15,7 @@
 	<Content Include="helpers\recapImages.js" />
 	<Content Include="helpers\recapStats.js" />
 	<Content Include="info.json" />
+	<Content Include="README.md" />
 	<Content Include="uninstall.js" />
   </ItemGroup>
 </Project>
