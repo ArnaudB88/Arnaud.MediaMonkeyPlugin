@@ -183,6 +183,21 @@ for (const skin of ['light', 'dark']) {
       expect(await db(page)).toEqual({ rangeQueries: 1, yearQueries: 3 });
     });
 
+    test('changing year starts the story again: the race runs from January, even after Pause', async ({ page }) => {
+      await openDemo(page, { skin });
+      const month = page.locator('.recapRaceMonth');
+      await page.clock.runFor(1000 + 700 * 3);
+      await expect(month).toHaveText('April');
+      await page.getByRole('button', { name: 'Pause', exact: true }).click();
+      await yearBox(page).selectOption('2025');
+      await expect(page.getByRole('heading', { level: 2, name: 'Your 2025 in music' })).toBeVisible();
+      expect(await wideLabel(page)).toBe('1 of 6: Artist race');
+      await expect(month).toHaveText('January');
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+      await page.clock.runFor(1000 + 700);
+      await expect(month).toHaveText('February');
+    });
+
     test('Recalculate reads the year again instead of using the cache', async ({ page }) => {
       await openDemo(page, { skin });
       await expect(footer(page)).toHaveText(/plays read in/);

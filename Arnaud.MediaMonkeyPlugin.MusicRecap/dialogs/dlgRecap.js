@@ -260,7 +260,8 @@ function recapRenderMonthlyHtml(monthly) {
     var bars = '<div class="recapMonths" aria-hidden="true">' + values.map(function (value, index) {
         var pct = (max > 0) ? Math.round(value / max * 100) : 0;
         var tip = recapEscapeHtml(tips[index]);
-        return '<div class="recapMonth" data-tip="' + tip + '" title="' + tip + '">' +
+        // MediaMonkey's own tooltip only: a native title as well would show a second tooltip on top of it.
+        return '<div class="recapMonth" data-tip="' + tip + '">' +
             '<div class="recapBarTrack"><div class="recapBar textHighlight" style="height: ' + pct + '%"></div></div>' +
             '<div class="recapMonthLabel">' + recapEscapeHtml(recapT(RECAP_MONTH_SHORT_NAMES[index])) + '</div></div>';
     }).join('') + '</div>';
@@ -1095,6 +1096,7 @@ function init(params) {
         state.images = {};
         state.pending = {};
         state.quiz = { options: recapQuizOptions(stats, Math.random), answer: -1 };
+        state.playing = !reducedMotion; // every year (re)opens its story from the start: the race runs again
         setSlide(0);
         UI.recapContent.innerHTML = recapRenderPageHtml(stats, 0, view());
         UI.recapContent.scrollTop = 0;

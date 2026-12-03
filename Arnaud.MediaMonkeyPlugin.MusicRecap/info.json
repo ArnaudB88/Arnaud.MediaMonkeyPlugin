@@ -2,7 +2,7 @@
     "title": "Music Recap",
     "id": "arnaud-music-recap",
     "description": "Your year in music: top artists, tracks, albums and genres, listening time, streaks and more, calculated from your play history. Read-only: it never changes your library.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minAppVersion": "5.0.4",
     "type": "general",
     "author": "ArnaudB88",

@@ -105,6 +105,15 @@ describe('rGenius.formatArtist / rGenius.formatTitle', () => {
   test('formatTitle formats song title', () => {
     expect(rGenius.formatTitle('Somebody else.')).toBe('somebody-else');
   });
+
+  test('formats Welcome Home (Sanitarium) for Genius', () => {
+    expect(rGenius.formatTitle('Welcome Home (Sanitarium)')).toBe('welcome-home-sanitarium');
+  });
+
+  test('formats Marilyn Manson - Irresponsible Hate Anthem for Genius', () => {
+    expect(rGenius.formatArtist('Marilyn Manson')).toBe('marilyn-manson');
+    expect(rGenius.formatTitle('Irresponsible Hate Anthem')).toBe('irresponsible-hate-anthem');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -184,6 +193,17 @@ describe('rGenius.onSuccess', () => {
     expect(chorusIdx).toBeGreaterThan(verseIdx);
   });
 
+  test('omits a leading translation block before the original lyrics', () => {
+    const html = buildHtml('[Deutsche Übersetzung]<br/>Translated sample<br/>[Verse 1]<br/>Original sample');
+    const cleanup = (l) => l
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    const { lyrics } = runOnSuccess(html, cleanup);
+
+    expect(lyrics).toBe('[Verse 1]\nOriginal sample');
+  });
+
   test('sets provider to empty string when no lyrics container found', () => {
     const { lyrics, provider } = runOnSuccess('<html><body>no lyrics here</body></html>');
     expect(lyrics).toBeFalsy();
@@ -217,5 +237,39 @@ describe('rGenius.onFailure', () => {
     const { rGenius } = load({ requestNext });
     rGenius.onFailure(new Error('network error'));
     expect(requestNext).toHaveBeenCalledTimes(1);
+  });
+
+  test('calls requestNext for an HTTP 403 error from MediaMonkey', () => {
+    const requestNext = jest.fn();
+    const whatNext = jest.fn();
+    const { rGenius } = load({ requestNext, whatNext });
+    rGenius.onFailure({ responseCode: 403, response: '<!DOCTYPE html><title>Genius</title>' });
+    expect(requestNext).toHaveBeenCalledTimes(1);
+    expect(whatNext).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// describeGeniusError
+// ---------------------------------------------------------------------------
+describe('describeGeniusError', () => {
+  const { describeGeniusError } = load();
+
+  test('reports the HTTP status and the start of the response', () => {
+    const err = { responseCode: 403, response: '<!DOCTYPE html>\n  <title>Genius</title>' };
+    expect(describeGeniusError(err)).toBe('HTTP 403, response start: <!DOCTYPE html> <title>Genius</title>');
+  });
+
+  test('limits the response to 200 characters', () => {
+    const err = { responseCode: 500, response: 'x'.repeat(500) };
+    expect(describeGeniusError(err)).toBe('HTTP 500, response start: ' + 'x'.repeat(200));
+  });
+
+  test('reports an Error message', () => {
+    expect(describeGeniusError(new Error('network error'))).toBe('network error');
+  });
+
+  test('reports missing error details', () => {
+    expect(describeGeniusError(undefined)).toBe('no error details');
   });
 });
