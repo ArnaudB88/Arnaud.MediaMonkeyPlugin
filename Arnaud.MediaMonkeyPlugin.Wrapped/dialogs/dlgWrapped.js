@@ -868,6 +868,12 @@ function init(params) {
         state.autoTimer = null;
         if (!state.playing || !state.stats || quizPending() || state.raceRunning)
             return;
+        // The story ends on its last slide: the slideshow stops there instead of starting over.
+        if (state.current === WRAPPED_SLIDE_COUNT - 1) {
+            state.playing = false;
+            renderControls();
+            return;
+        }
         state.autoTimer = later(function () {
             state.autoTimer = null;
             goTo(state.current + 1, false);
@@ -1062,6 +1068,8 @@ function init(params) {
         if (!state.playing) {
             stopTimers();
             state.raceRunning = false;
+        } else if (state.current === WRAPPED_SLIDE_COUNT - 1) {
+            goTo(0, false); // Play at the end starts the story again from the race
         } else if (state.current === WRAPPED_SLIDE_RACE && state.raceMonth < 11 && !reducedMotion) {
             state.raceRunning = true;
             scheduleRaceStep();

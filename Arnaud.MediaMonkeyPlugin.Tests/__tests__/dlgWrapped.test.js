@@ -178,6 +178,21 @@ describe('WRAPPED_SLIDE_THEMES contrast (WCAG 2.2 AA)', () => {
     expect(contrast(t.muted, t.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.accent, t.bg)).toBeGreaterThanOrEqual(3);
   });
+
+  test('the "Show your top lists" button stands out on light and dark skins, with readable text', () => {
+    const html = require('fs').readFileSync(require('path').join(__dirname, '../../Arnaud.MediaMonkeyPlugin.Wrapped/dialogs/dlgWrapped.html'), 'utf8');
+    const rule = (selector) => new RegExp(selector.replace(/[.:]/g, '\\$&') + ' \\{([^}]*)\\}').exec(html)[1];
+    const prop = (css, name) => new RegExp('(?:^|;)\\s*' + name + ':\\s*(#[0-9A-Fa-f]{6})').exec(css)[1];
+    const text = prop(rule('.wrappedRevealButton'), 'color');
+    for (const bg of [prop(rule('.wrappedRevealButton'), 'background-color'), prop(rule('.wrappedRevealButton:hover'), 'background-color')]) {
+      expect(contrast(text, bg)).toBeGreaterThanOrEqual(4.5);      // its label
+      expect(contrast(bg, '#FFFFFF')).toBeGreaterThanOrEqual(3);   // the button on a light skin
+      expect(contrast(bg, '#202020')).toBeGreaterThanOrEqual(3);   // the button on a dark skin
+    }
+    const outline = /outline: 2px solid (#[0-9A-Fa-f]{6})/.exec(rule('.wrappedRevealButton:focus-visible'))[1];
+    expect(contrast(outline, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    expect(contrast(outline, '#202020')).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe('wrappedQuizOptions', () => {

@@ -279,6 +279,20 @@ test('init: the quiz holds the slideshow until answered, then reveals the #1 son
   expect(await wideLabel(page)).toBe('5 of 6: Your top songs');
 });
 
+test('init: the slideshow ends on the last slide; Play there starts again from the race', async ({ page }) => {
+  await openDialog(page);
+  await page.getByRole('button', { name: 'Slide 5 of 6: Your top songs' }).click();
+  await page.clock.runFor(8000);
+  expect(await wideLabel(page)).toBe('6 of 6: Your Wrapped poster');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.clock.runFor(60000);
+  expect(await wideLabel(page)).toBe('6 of 6: Your Wrapped poster');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  expect(await wideLabel(page)).toBe('1 of 6: Artist race');
+  await expect(page.locator('.wrappedRaceMonth')).toHaveText('January');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+});
+
 test('init: reduced motion shows the final race month with Replay, and nothing moves on its own', async ({ page }) => {
   await openDialog(page, { reducedMotion: 'reduce' });
   await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
