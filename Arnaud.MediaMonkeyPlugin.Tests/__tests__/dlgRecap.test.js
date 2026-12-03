@@ -142,6 +142,12 @@ describe('recapRenderStatsHtml', () => {
     expect(html).toContain('<ul class="recapSrOnly"><li>January: 500 plays</li><li>February: 0 plays</li>');
     expect(html).toContain('<li>December: 1 play</li>');
   });
+
+  test('each monthly bar has one tooltip: MediaMonkey\'s data-tip, no native title', () => {
+    const html = ctx.recapRenderMonthlyHtml([500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(html).toContain('<div class="recapMonth" data-tip="January: 500 plays">');
+    expect(html).not.toMatch(/\btitle=/);
+  });
 });
 
 describe('RECAP_SLIDE_THEMES contrast (WCAG 2.2 AA)', () => {
