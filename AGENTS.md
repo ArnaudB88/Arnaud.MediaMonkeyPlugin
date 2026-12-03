@@ -1,20 +1,68 @@
 # AGENT Instructions
 
+- start answer with 'Sure MediaMonkey Master'
+- Use the `ponytail` skill on coding tasks to prefer the simplest working solution.
+
 ## Solution Overview
 MediaMonkey plugin suite (JavaScript + Jest tests, Visual Studio solution).
 
 ### Projects
 - **Arnaud.MediaMonkeyPlugin.GeniusLyrics** – Plugin folder (not a .csproj). Deploy: zip `helpers/` + `info.json`, rename to `.mmip`.
   - `helpers/lyricsSearch_add.js` – sole source file. Defines `rGenius` (`LyricsSource`), registered via `window.lyricsSources.unshift(rGenius)`.
-- **Arnaud.MediaMonkeyPlugin.Tests** – Jest test project (`npm install` + `npm test` in that folder).
+- **Arnaud.MediaMonkeyPlugin.Tests** – Jest unit tests + Playwright browser tests (see "Testing" below).
   - `__tests__/moduleLoader.js` – loads source in a `vm` sandbox; exposes `rGenius`, `extractDivContent`, `formatGeniusSegment`, `window`, `stubs`.
   - `__tests__/lyricsSearch_add.test.js` – test suites: `extractDivContent`, `formatGeniusSegment`, `rGenius.formatArtist/formatTitle`, `rGenius metadata`, `rGenius.onSuccess`, `rGenius.onFailure`.
-  - `__tests__/wrappedLoader.js` – `loadWrapped(files, globals)` loads Wrapped helpers in a `vm` sandbox. `wrappedStats/wrappedData/wrappedCache.test.js` + `wrapped.readonly.test.js` (guard).
+  - `__tests__/wrappedLoader.js` – `loadWrapped(files, globals)` loads Wrapped helpers in a `vm` sandbox. `wrappedStats/wrappedData/wrappedCache/wrappedImages.test.js` + `wrapped.readonly.test.js` (guard).
+  - `__tests__/dlgWrapped.test.js` – the dialog's pure render/format functions (`dialogs/dlgWrapped.js` loads in `vm` because `requirejs` is absent there).
+  - `__tests__/wrappedDemo.test.js` – the demo page's copy of the dialog `<style>` block and shell, its script order, and `demo/demoData.js` (deterministic plays, the fake SELECT's filters).
+  - `e2e/*.spec.js` – Playwright browser tests; `playwright.config.js` – Edge channel, dialog-sized viewport.
+    - `e2e/dlgWrapped.render.spec.js` – render functions + `init()` against an inline stand-in.
+    - `e2e/demo.spec.js` – the demo page (`Wrapped/demo/index.html` via `file://`), light and dark skin: slides, teaser, controls, quiz, reduced motion, years, Recalculate, pictures, axe-core WCAG 2.2 AA scan, screenshots (`e2e/demo.spec.js-snapshots/`).
   - Expected test count: all suites passing (see npm test).
 - **Arnaud.MediaMonkeyPlugin.Wrapped** – "year in music" addon (MediaMonkey 5). Build: `.\build.ps1 -Plugin Wrapped` → `Arnaud.Wrapped.v<version>.mmip` (`.\build.ps1` alone still builds GeniusLyrics).
   - `actions_add.js` – only extension point: one action under Reports. `uninstall.js` – removes the cache folder.
-  - `helpers/wrappedStats.js` (pure aggregation) → `wrappedData.js` (the single SELECT) → `wrappedCache.js` (JSON cache). Load in this order, in MediaMonkey and in tests.
-  - `dialogs/dlgWrapped.html` + `dlgWrapped.js` – year picker, stats cards, Recalculate.
+  - `helpers/wrappedStats.js` (pure aggregation) → `wrappedData.js` (the single SELECT) → `wrappedCache.js` (JSON cache) → `wrappedImages.js` (artist image / album art from MediaMonkey's thumbnail cache via `getCachedThumb`, never downloads or saves). Load in this order, in MediaMonkey, in tests and in the demo.
+  - Stats shape `WRAPPED_SCHEMA_VERSION = 3`: v1 fields plus `topArtists[].days`, `topTracks[].idSong/idAlbum`, `topAlbums[].idAlbum`, `quizTracks` (top 10) and `race.artists` (top 6, cumulative plays per month).
+  - `dialogs/dlgWrapped.html` + `dlgWrapped.js` – year picker, six story slides (artist race, top artist, minutes, top-song quiz, top songs, poster; auto-advance with Pause/Play, arrows, dots, reduced-motion aware), stats cards, Recalculate. All "now" goes through `wrappedNow()`.
+  - `demo/` – stand-alone demo page (see "Demo page" under Testing). Not packaged: `build.ps1` lists the shipped items.
+
+### Testing
+All commands run from `Arnaud.MediaMonkeyPlugin.Tests` (Windows PowerShell 5.1). Red `NativeCommandError` text around Node output is noise: judge by the summary lines.
+
+**Setup (once per checkout)**
+```powershell
+$env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'   # Playwright uses the installed Edge; never download browsers
+npm install
+```
+- Do **not** run `npx playwright install`: it downloads ~150 MB of Playwright browsers that these tests don't use.
+- Requires Microsoft Edge (ships with Windows 10/11). Edge is Chromium, like MediaMonkey 5's embedded CEF.
+
+**Unit tests – Jest** (run for every code change)
+```powershell
+npm test
+```
+- Picks up `**/*.test.js` only. Pure logic: stats, SQL text, cache rules, read-only guard, dialog render functions.
+
+**Browser tests – Playwright in Edge** (run for every change to `dialogs/` or styling)
+```powershell
+npm run test:e2e
+```
+- Picks up `e2e/**/*.spec.js` only (Jest ignores them, Playwright ignores `*.test.js`).
+- Headless Edge (`channel: 'msedge'`), viewport 760×680 = the dialog's `data-defaultSize`.
+- Method: load the real addon scripts into a page (`page.addScriptTag({ path })` or the demo page), render with fixed sample stats, then assert on visible text/structure, escaping (no injected HTML runs) and states (loading, empty year, teaser before December). Never fetch real data and never touch a MediaMonkey install.
+- Output folders `test-results/` and `playwright-report/` are git-ignored. Debug a failing test with `npx playwright test --headed` or `--debug`.
+- Not covered: MediaMonkey's own controls, skins (LESS compiled per skin) and the native `app.*` bridge. Those still need a manual check inside MediaMonkey.
+
+**Demo page – the dialog without MediaMonkey** (`Arnaud.MediaMonkeyPlugin.Wrapped/demo/`, never packaged)
+- Open `demo/index.html` in Edge/Chrome (double-click, `file://`). It loads `demoData.js` (seeded fictional play history), `mmStandIn.js` (stand-ins for exactly the MediaMonkey globals the dialog uses: `requirejs`, `_`, `getAllUIElements`, `newStringList`, `localPromise`, `localListen`, `_cleanUpCalled`, `requestTimeout`, Dropdown/Button/Buttons controls, `app.db` SELECT-only, in-memory `app.filesystem`, `app.getObject` with generated pictures), then the REAL helpers and `dlgWrapped.js`, and calls `init()`.
+- Toolbar: Skin (Light/Dark, applies at once), Today (overrides `wrappedNow`), Data (empty / small / full) and Reload. The settings live in the URL: `?today=YYYY-MM-DD&data=full&skin=dark`.
+- `window.demoDb` exposes the fake database (`rangeQueries`, `yearQueries`, `log`) for tests.
+- The demo holds a copy of the dialog's `<style>` block (`<style id="wrappedDialogStyle">`; a `file://` page cannot read the dialog file). After changing the dialog's styles, copy the block over: `wrappedDemo.test.js` fails until they match. The shell copy must keep the dialog's data-ids (also tested).
+- The read-only guard scans `demo/` too: no write APIs or uppercase SQL write words there either.
+
+**Screenshot baselines** (`e2e/demo.spec.js-snapshots/*-win32.png`, rendered by headless Edge on Windows)
+- After an intended visual change: `npx playwright test e2e/demo.spec.js --update-snapshots`, review the changed PNGs, then run `npm run test:e2e` twice without the flag to confirm they are stable.
+- The screenshots freeze Playwright's clock, disable animations and pin `locale` en-US and `timezoneId` Europe/Brussels; other fonts or OS versions can need new baselines.
 
 ### Wrapped Rules
 - **Read-only towards MediaMonkey:** only `app.db.getQueryResultAsync` with `SELECT`. No `executeQueryAsync`, `insertQueryAsync`, transactions, `commitAsync`, `modifyAsync`, `app.setValue`, and no uppercase write SQL keywords anywhere (comments included). `wrapped.readonly.test.js` scans every addon file and fails on them.

@@ -28,6 +28,20 @@ function wrappedIsFresh(entry, year, now) {
         computed.getDate() === now.getDate();
 }
 
+// PURE. A year's Wrapped opens on December 1st of that year (local time); earlier years are always available.
+function wrappedIsYearAvailable(year, now) {
+    var current = now.getFullYear();
+    return year < current || (year === current && now.getMonth() === 11);
+}
+
+// PURE. Calendar days from `now` until December 1st of `year`; 0 once it is available.
+function wrappedDaysUntilAvailable(year, now) {
+    if (wrappedIsYearAvailable(year, now))
+        return 0;
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.max(0, Math.round((new Date(year, 11, 1) - today) / 86400000)); // round: DST days are 23/25 h
+}
+
 // Parsed cache object, or null when the file is missing or unreadable. Never throws.
 async function wrappedLoadCache(key) {
     try {

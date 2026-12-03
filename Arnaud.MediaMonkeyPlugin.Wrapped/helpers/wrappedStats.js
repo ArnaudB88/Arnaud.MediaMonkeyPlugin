@@ -2,10 +2,14 @@
 // PlayDate / DateAdded are OLE dates (days since 1899-12-30, fraction = time of day) holding
 // NAIVE wall-clock time, so every conversion here works in UTC to stay independent of the time zone.
 
-var WRAPPED_SCHEMA_VERSION = 1;
+// 3: artist days, track/album ids, quizTracks and the monthly artist race (2: music track types only, albums grouped by IDAlbum).
+var WRAPPED_SCHEMA_VERSION = 3;
+var WRAPPED_VARIOUS_ARTISTS = 'Various Artists';
 var WRAPPED_OLE_EPOCH_MS = Date.UTC(1899, 11, 30);
 var WRAPPED_MS_PER_DAY = 86400000;
 var WRAPPED_TOP_COUNT = 5;
+var WRAPPED_QUIZ_COUNT = 10;
+var WRAPPED_RACE_COUNT = 6;
 
 function wrappedYearBoundsOle(year) {
   return {
@@ -54,8 +58,8 @@ function wrappedCount(map, key, makeEntry, songLength) {
   return entry;
 }
 
-// Sorts by plays desc, then by the given text fields asc; returns the top entries.
-function wrappedTop(map, textFields) {
+// Sorts by plays desc, then by the given text fields asc; returns the top `count` entries (default 5).
+function wrappedTop(map, textFields, count) {
   return Array.from(map.values()).sort(function (a, b) {
     if (b.plays !== a.plays) return b.plays - a.plays;
     for (var i = 0; i < textFields.length; i++) {
@@ -63,7 +67,7 @@ function wrappedTop(map, textFields) {
       if (c !== 0) return c;
     }
     return 0;
-  }).slice(0, WRAPPED_TOP_COUNT);
+  }).slice(0, count || WRAPPED_TOP_COUNT);
 }
 
 function computeWrappedStats(rows, year, now) {
@@ -86,28 +90,40 @@ function computeWrappedStats(rows, year, now) {
   rows.forEach(function (row) {
     var length = Number(row.songLength) || 0;
     totalMs += length;
+    var date = wrappedOleToDate(row.playDate);
+    var month = date.getUTCMonth();
+    var day = Math.floor(row.playDate);
+    var idAlbum = row.idAlbum > 0 ? row.idAlbum : 0;
 
     wrappedSplitMulti(row.artist).forEach(function (name) {
-      wrappedCount(artists, name.toLowerCase(), function () { return { name: name }; }, length);
+      var artist = wrappedCount(artists, name.toLowerCase(), function () {
+        return { name: name, days: new Set(), months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+      }, length);
+      artist.days.add(day);
+      artist.months[month]++;
     });
 
-    wrappedCount(tracks, row.idSong, function () { return { title: row.title, artist: row.artist }; }, length);
+    wrappedCount(tracks, row.idSong, function () {
+      return { idSong: row.idSong, idAlbum: idAlbum, title: row.title, artist: row.artist };
+    }, length);
 
     if (row.album) {
-      var albumArtist = row.albumArtist || row.artist || '';
-      var albumKey = row.album.toLowerCase() + '\u0000' + albumArtist.toLowerCase();
-      wrappedCount(albums, albumKey, function () { return { album: row.album, artist: albumArtist }; }, length);
+      // Same identity as MediaMonkey's own album views: Songs.IDAlbum; names only when there is no album id.
+      var albumKey = idAlbum ? 'id:' + idAlbum
+        : 'name:' + row.album.toLowerCase() + '\u0000' + (row.albumArtist || row.artist || '').toLowerCase();
+      var album = wrappedCount(albums, albumKey, function () {
+        return { idAlbum: idAlbum, album: row.album, albumArtist: row.albumArtist || '', trackArtist: row.artist || '', trackArtists: new Set() };
+      }, length);
+      album.trackArtists.add(String(row.artist || '').toLowerCase());
     }
 
     wrappedSplitMulti(row.genre).forEach(function (name) {
       wrappedCount(genres, name.toLowerCase(), function () { return { name: name }; }, length);
     });
 
-    var date = wrappedOleToDate(row.playDate);
-    monthly[date.getUTCMonth()]++;
+    monthly[month]++;
     weekdays[date.getUTCDay()]++;
 
-    var day = Math.floor(row.playDate);
     playDays.add(day);
     wrappedCount(songDays, row.idSong + '|' + day, function () { return { title: row.title, artist: row.artist, day: day }; }, length);
 
@@ -129,14 +145,24 @@ function computeWrappedStats(rows, year, now) {
       albums: albums.size
     },
     topArtists: wrappedTop(artists, ['name']).map(function (e) {
-      return { name: e.name, plays: e.plays, minutes: Math.round(e.ms / 60000) };
+      return { name: e.name, plays: e.plays, minutes: Math.round(e.ms / 60000), days: e.days.size };
     }),
     topTracks: wrappedTop(tracks, ['title', 'artist']).map(function (e) {
-      return { title: e.title, artist: e.artist, plays: e.plays };
+      return { idSong: e.idSong, idAlbum: e.idAlbum, title: e.title, artist: e.artist, plays: e.plays };
     }),
-    topAlbums: wrappedTop(albums, ['album', 'artist']).map(function (e) {
-      return { album: e.album, artist: e.artist, plays: e.plays };
+    topAlbums: wrappedTop(wrappedAlbumArtists(albums), ['album', 'artist']).map(function (e) {
+      return { idAlbum: e.idAlbum, album: e.album, artist: e.artist, plays: e.plays };
     }),
+    quizTracks: wrappedTop(tracks, ['title', 'artist'], WRAPPED_QUIZ_COUNT).map(function (e) {
+      return { idSong: e.idSong, title: e.title, artist: e.artist, plays: e.plays };
+    }),
+    // Top artists' CUMULATIVE plays at the end of each month (index 0 = January).
+    race: {
+      artists: wrappedTop(artists, ['name'], WRAPPED_RACE_COUNT).map(function (e) {
+        var total = 0;
+        return { name: e.name, monthly: e.months.map(function (n) { return (total += n); }) };
+      })
+    },
     topGenres: wrappedTop(genres, ['name']).map(function (e) {
       return { name: e.name, plays: e.plays };
     }),
@@ -148,6 +174,14 @@ function computeWrappedStats(rows, year, now) {
     newThisYear: { tracks: newSongs.size, plays: newPlays },
     meta: { rowCount: rows.length, queryMs: null }
   };
+}
+
+// Sets each album's display artist: its album artist, else its only track artist, else "Various Artists".
+function wrappedAlbumArtists(albums) {
+  albums.forEach(function (e) {
+    e.artist = e.albumArtist || (e.trackArtists.size > 1 ? WRAPPED_VARIOUS_ARTISTS : e.trackArtist);
+  });
+  return albums;
 }
 
 // Highest bucket (earliest index wins a tie), or null when there are no plays.

@@ -142,7 +142,7 @@ a tree node in the left panel instead of a dialog (see `samples/customNodes`).
 ```
 Arnaud.MediaMonkeyPlugin.Wrapped/
 ├─ Arnaud.MediaMonkeyPlugin.Wrapped.esproj
-├─ info.json                 # id "arnaud-wrapped", type "general", version 1.0.0, minAppVersion 5.0.4
+├─ info.json                 # id "arnaud-wrapped", type "general", version 0.0.x until final (then 1.0.0), minAppVersion 5.0.4
 ├─ actions_add.js            # action + Reports menu entry (only extension point)
 ├─ uninstall.js              # removes <DataFolder>\ArnaudWrapped\
 ├─ helpers/

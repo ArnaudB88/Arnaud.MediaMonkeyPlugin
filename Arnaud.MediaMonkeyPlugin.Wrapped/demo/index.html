@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<!-- Wrapped demo: the real dialog script and helpers, without MediaMonkey. Open this file in Edge or Chrome (double-click).
+     Never packaged: build.ps1 ships only the items it lists (info.json, actions_add.js, uninstall.js, helpers, dialogs, skin).
+     URL parameters (the toolbar sets them on Reload): today=YYYY-MM-DD, data=empty|small|full, skin=light|dark. -->
+<html lang="en" class="dialog" data-demo-skin="light">
+
+<head>
+    <meta charset="utf-8">
+    <title>Wrapped demo</title>
+
+    <!-- Demo only: a light and a dark "skin", the few MediaMonkey layout classes the dialog shell uses, and the toolbar. -->
+    <style id="demoSkin">
+        html { height: 100%; font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+        html[data-demo-skin="light"] { --demo-page: #E9E9EC; --demo-window: #FFFFFF; --demo-fg: #1F1F1F; --demo-border: #767676; --demo-control: #FFFFFF; --demo-highlight: #0A5BC4; color-scheme: light; }
+        html[data-demo-skin="dark"] { --demo-page: #0E0E10; --demo-window: #1F1F22; --demo-fg: #EAEAEA; --demo-border: #8C8C8C; --demo-control: #2B2B2F; --demo-highlight: #6CB2FF; color-scheme: dark; }
+        body { margin: 0; height: 100%; display: flex; flex-flow: column; background-color: var(--demo-page); color: var(--demo-fg); }
+        button, select, input { font: inherit; color: inherit; }
+        :focus-visible { outline: 2px solid var(--demo-highlight); outline-offset: 2px; }
+
+        .demoToolbar { flex: 0 0 auto; display: flex; flex-flow: row wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 6px 12px; border-bottom: 1px dashed var(--demo-border); }
+        .demoToolbar label { display: flex; align-items: center; gap: 6px; }
+        .demoBadge { font-weight: bold; }
+        .demoControl { min-height: 26px; padding: 2px 10px; background-color: var(--demo-control); border: 1px solid var(--demo-border); border-radius: 3px; }
+        .demoButton { cursor: pointer; }
+        .demoButton:disabled { cursor: default; border-style: dashed; }
+
+        .demoStage { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; align-items: flex-start; padding: 10px; }
+        .demoWindow { display: flex; flex-flow: column; box-sizing: border-box; width: 100%; max-width: 760px; height: 100%; max-height: 680px; background-color: var(--demo-window); border: 1px solid var(--demo-border); border-radius: 6px; overflow: hidden; }
+        .demoTitleBar { flex: 0 0 auto; padding: 5px 10px; font-weight: 600; border-bottom: 1px solid var(--demo-border); }
+        .demoClosed { padding: 40px 10px; text-align: center; }
+
+        /* MediaMonkey skin classes used by the dialog shell */
+        .flex { display: flex; }
+        .column { flex-direction: column; }
+        .row { flex-direction: row; }
+        .fill { flex: 1 1 auto; min-height: 0; }
+        .verticalCenter { align-items: center; }
+        .padding { padding: 8px; }
+        .paddingLeft { padding-left: 8px; }
+        .scrollable { overflow: auto; }
+        .textHighlight { color: var(--demo-highlight); }
+        .flex.row.verticalCenter > * + * { margin-left: 8px; }
+        .demoButtons { display: flex; justify-content: flex-end; padding: 8px; }
+    </style>
+
+    <!-- A copy of the <style> block of dialogs/dlgWrapped.html (a file:// page cannot read that file at run time).
+         Keep it identical: __tests__/wrappedDemo.test.js fails when the two differ. -->
+    <style id="wrappedDialogStyle">
+        /* Cards inherit the skin's text colour (no opacity on text: hierarchy by size and weight); surfaces and borders
+           use neutral grey tints, so light and dark skins both work. Slides use their own palette (WRAPPED_SLIDE_THEMES). */
+        .wrappedContent { line-height: 1.4; }
+        .wrappedSrOnly { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+        .wrappedTitle { font-size: 1.5em; font-weight: bold; margin: 2px 0 10px 0; }
+        .wrappedCard { border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; background-color: rgba(128, 128, 128, 0.08); padding: 8px 10px; margin-bottom: 10px; }
+        .wrappedCardTitle { font-size: 0.85em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px 0; }
+        .wrappedGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 10px; }
+        .wrappedTotals { display: flex; flex-flow: row wrap; }
+        .wrappedStat { flex: 1 1 110px; margin: 4px 8px 4px 0; }
+        .wrappedStatValue { font-size: 1.6em; font-weight: bold; }
+        .wrappedStatLabel, .wrappedNone { font-size: 0.9em; }
+        .wrappedList { list-style: decimal; margin: 0; padding-left: 1.8em; }
+        .wrappedList li { margin-bottom: 4px; white-space: normal; overflow-wrap: anywhere; font-weight: bold; }
+        .wrappedDetail { display: block; font-size: 0.9em; font-weight: normal; }
+        .wrappedMonths { display: flex; flex-flow: row; height: 90px; }
+        .wrappedMonth { flex: 1 1 0; display: flex; flex-flow: column; margin: 0 2px; }
+        .wrappedBarTrack { flex: 1 1 auto; display: flex; flex-flow: column; justify-content: flex-end; background-color: rgba(128, 128, 128, 0.12); border-radius: 2px; }
+        .wrappedBar { background-color: currentColor; border-radius: 2px; min-height: 0; }
+        .wrappedMonthLabel { flex: 0 0 auto; text-align: center; font-size: 0.85em; }
+        .wrappedRow { display: flex; flex-flow: row; padding: 3px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.2); }
+        .wrappedRow:last-child { border-bottom-width: 0; }
+        .wrappedRowLabel { flex: 0 0 11em; font-weight: bold; }
+        .wrappedRowValue { flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
+        .wrappedMessage { padding: 40px 10px; text-align: center; font-size: 1.2em; white-space: normal; }
+        .wrappedError { padding: 20px 10px; white-space: normal; overflow-wrap: anywhere; }
+        .wrappedFooter { font-size: 0.85em; min-height: 1.4em; }
+
+        /* Story slides: the current slide wide, the next two as narrow previews. */
+        .wrappedCarousel { margin: 0 0 12px 0; border-radius: 12px; }
+        .wrappedSlideTrack { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; height: 270px; }
+        .wrappedSlide { position: relative; display: flex; flex-flow: row; min-width: 0; overflow: hidden; border-radius: 12px; background-color: var(--wrapped-bg); color: var(--wrapped-fg); line-height: 1.3; white-space: normal; }
+        .wrappedSlideWide { animation: wrappedSlideIn 0.35s ease-out; }
+        .wrappedSlideNarrow { cursor: pointer; }
+        @keyframes wrappedSlideIn { from { transform: translateX(24px); } to { transform: none; } }
+        .wrappedSlide > .wrappedPic, .wrappedPicSlot { flex: 0 0 34%; position: relative; align-self: stretch; }
+        .wrappedPicSlot > .wrappedPic { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+        .wrappedPic { display: flex; align-items: center; justify-content: center; overflow: hidden; background-color: rgba(0, 0, 0, 0.35); }
+        .wrappedPicInitial { font-size: 4em; font-weight: bold; color: var(--wrapped-fg); }
+        .wrappedPicGlyph .wrappedPicInitial { color: var(--wrapped-accent); }
+        .wrappedPic img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+        .wrappedSlideBody { flex: 1 1 auto; min-width: 0; padding: 12px 14px; display: flex; flex-flow: column; overflow: hidden; }
+        .wrappedSlide p { margin: 2px 0; }
+        .wrappedSlideTitle, .wrappedSlideLabel { margin: 0 0 6px 0; font-size: 0.8em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.06em; color: var(--wrapped-muted); }
+        .wrappedSlideMuted { display: block; color: var(--wrapped-muted); font-size: 0.9em; }
+        .wrappedSlideBig { font-size: 1.9em; font-weight: bold; overflow-wrap: anywhere; }
+        .wrappedSlideHuge { font-size: 3em; font-weight: 800; line-height: 1.1; }
+        .wrappedSlideLine { font-size: 1.05em; }
+        .wrappedSlideKey { margin-top: auto; font-size: 2em; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+        .wrappedSlideList { list-style: none; margin: 0; padding: 0; font-size: 0.92em; }
+        .wrappedSlideList li { display: flex; margin-bottom: 4px; }
+        .wrappedSlideRank { flex: 0 0 1.4em; font-weight: bold; color: var(--wrapped-muted); }
+        .wrappedSlideItemText { flex: 1 1 auto; min-width: 0; }
+        .wrappedSlideItem, .wrappedSlideItemText .wrappedSlideMuted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wrappedSlideItem { font-weight: bold; }
+        .wrappedRaceMonth { font-size: 1.4em; font-weight: bold; margin-bottom: 4px; }
+        .wrappedRaceRows { position: relative; flex: 0 0 auto; font-size: 0.9em; }
+        .wrappedRaceRow { position: absolute; top: 0; left: 0; right: 0; height: 1.6em; display: flex; align-items: center; transition: transform 0.45s ease; }
+        .wrappedRaceName { flex: 0 0 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; box-sizing: border-box; }
+        .wrappedRaceBarTrack { flex: 1 1 auto; height: 0.75em; }
+        .wrappedRaceBar { display: block; height: 100%; min-width: 2px; border-radius: 3px; background-color: var(--wrapped-accent); transition: width 0.45s ease; }
+        .wrappedRacePlays { flex: 0 0 3.6em; text-align: right; color: var(--wrapped-muted); font-variant-numeric: tabular-nums; }
+        .wrappedRaceFoot { margin-top: auto; display: flex; align-items: center; }
+        .wrappedRaceProgress { flex: 1 1 auto; height: 4px; margin-right: 10px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.2); }
+        .wrappedRaceProgressFill { height: 100%; border-radius: 2px; background-color: var(--wrapped-accent); transition: width 0.45s linear; }
+        .wrappedSlideButton, .wrappedQuizOption { font: inherit; color: var(--wrapped-fg); background-color: transparent; border: 2px solid var(--wrapped-muted); border-radius: 6px; padding: 3px 12px; cursor: pointer; text-align: left; }
+        .wrappedSlideButton:hover, .wrappedQuizOption:hover { border-color: var(--wrapped-fg); }
+        .wrappedQuizOptions { display: flex; flex-flow: column; margin-top: 4px; }
+        .wrappedQuizOption { font-size: 0.9em; margin-bottom: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wrappedQuizOption[aria-disabled="true"] { cursor: default; }
+        .wrappedQuizRight { border-color: var(--wrapped-accent); box-shadow: inset 0 0 0 2px var(--wrapped-accent); font-weight: bold; }
+        .wrappedQuizWrong { border-style: dashed; }
+        .wrappedQuizResult { font-size: 0.9em; }
+        .wrappedPoster { padding: 12px 16px; }
+        .wrappedPoster .wrappedSlideTitle { font-size: 1.15em; letter-spacing: 0.02em; color: var(--wrapped-fg); }
+        .wrappedPosterColumns { display: flex; flex: 1 1 auto; min-height: 0; }
+        .wrappedPosterColumn { flex: 1 1 0; min-width: 0; margin-right: 14px; }
+        .wrappedPosterColumn:last-child { margin-right: 0; }
+        .wrappedPosterHeading { margin: 0 0 2px 0; font-size: 0.75em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.06em; color: var(--wrapped-muted); }
+        .wrappedPosterList { margin: 0; padding: 0; list-style: decimal inside; font-size: 0.95em; line-height: 1.5; }
+        .wrappedPosterList li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wrappedPosterFacts { display: flex; margin: 6px 0 0 0; padding-top: 6px; border-top: 2px solid var(--wrapped-accent); }
+        .wrappedPosterFacts > div { flex: 1 1 0; min-width: 0; }
+        .wrappedPosterFacts dt { font-size: 0.75em; text-transform: uppercase; color: var(--wrapped-muted); }
+        .wrappedPosterFacts dd { margin: 0; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wrappedControls { display: flex; flex-flow: row; align-items: center; margin-top: 8px; }
+        .wrappedControlButton { font: inherit; color: inherit; background-color: rgba(128, 128, 128, 0.15); border: 1px solid rgba(128, 128, 128, 0.7); border-radius: 4px; padding: 3px 12px; min-height: 26px; cursor: pointer; }
+        .wrappedControlButton:hover { background-color: rgba(128, 128, 128, 0.3); }
+        .wrappedToggle { margin-left: auto; min-width: 5.5em; }
+        .wrappedDots { display: flex; flex-flow: row; margin: 0 6px; }
+        .wrappedDot { width: 24px; height: 24px; padding: 0; border: 0; background-color: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .wrappedDot::before { content: ""; display: block; box-sizing: border-box; width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; }
+        .wrappedDot[aria-current="true"]::before { width: 12px; height: 12px; background-color: currentColor; }
+        .wrappedCarousel:focus-visible, .wrappedControls button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+        .wrappedSlide button:focus-visible { outline: 2px solid var(--wrapped-fg); outline-offset: 2px; }
+        @media (max-width: 520px) {
+            .wrappedSlideTrack { grid-template-columns: minmax(0, 1fr); }
+            .wrappedSlideNarrow { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .wrappedCarousel, .wrappedCarousel * { animation: none !important; transition: none !important; }
+        }
+    </style>
+</head>
+
+<body>
+    <form class="demoToolbar" id="demoToolbar" aria-label="Demo settings">
+        <span class="demoBadge">Wrapped demo</span>
+        <label>Skin
+            <select class="demoControl" id="demoSkinPicker">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+            </select>
+        </label>
+        <label>Today
+            <input class="demoControl" id="demoToday" type="date" required>
+        </label>
+        <label>Data
+            <select class="demoControl" id="demoDataSize">
+                <option value="empty">Empty (no plays)</option>
+                <option value="small">Small (a few weeks)</option>
+                <option value="full">Full (five years)</option>
+            </select>
+        </label>
+        <button class="demoControl demoButton" id="demoReload" type="submit">Reload</button>
+    </form>
+
+    <div class="demoStage">
+        <main class="demoWindow" id="demoDialog">
+            <div class="demoTitleBar" id="demoWindowTitle">Wrapped</div>
+            <!-- Copy of the dialog shell in dialogs/dlgWrapped.html (same data-ids). -->
+            <div class="flex column fill">
+                <div class="flex row verticalCenter padding">
+                    <label>Year</label>
+                    <div data-id="cbYear" data-control-class="Dropdown" data-init-params="{readOnly: true}" style="min-width: 7em"></div>
+                    <div data-id="btnRecalculate" data-control-class="Button" data-tip="Read the play history again for this year">Recalculate</div>
+                </div>
+                <div data-id="wrappedContent" class="wrappedContent fill scrollable padding">
+                    <div class="wrappedMessage">Loading...</div>
+                </div>
+                <div data-id="lblFooter" class="wrappedFooter paddingLeft" aria-live="polite"></div>
+                <div data-control-class="Buttons">
+                    <div data-id="btnClose"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- In order: the MediaMonkey stand-in, then the REAL addon scripts in MediaMonkey's load order. -->
+    <script src="demoData.js"></script>
+    <script src="mmStandIn.js"></script>
+    <script src="../helpers/wrappedStats.js"></script>
+    <script src="../helpers/wrappedData.js"></script>
+    <script src="../helpers/wrappedCache.js"></script>
+    <script src="../helpers/wrappedImages.js"></script>
+    <script src="../dialogs/dlgWrapped.js"></script>
+    <script>
+        // 'YYYY-MM-DD' to a local Date at midnight, or null.
+        function demoParseDay(text) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+            if (!m)
+                return null;
+            var date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            return (date.getMonth() === Number(m[2]) - 1) ? date : null;
+        }
+
+        function demoDayText(date) {
+            return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+        }
+
+        // The settings from the URL: { today (Date, midnight), pinned (true when ?today= was given), data, skin }.
+        function demoReadSettings(search) {
+            var params = new URLSearchParams(search);
+            var pinned = demoParseDay(params.get('today'));
+            var real = new Date();
+            return {
+                today: pinned || new Date(real.getFullYear(), real.getMonth(), real.getDate()),
+                pinned: !!pinned,
+                data: DEMO_SIZES.indexOf(params.get('data')) >= 0 ? params.get('data') : 'full',
+                skin: params.get('skin') === 'dark' ? 'dark' : 'light'
+            };
+        }
+
+        function demoApplySkin(skin) {
+            document.documentElement.setAttribute('data-demo-skin', skin);
+        }
+
+        // Reload: the settings go into the URL, so a reload (or a bookmark) shows the same state.
+        function demoReload(event) {
+            event.preventDefault();
+            var params = new URLSearchParams();
+            params.set('today', document.getElementById('demoToday').value || demoDayText(new Date()));
+            params.set('data', document.getElementById('demoDataSize').value);
+            params.set('skin', document.getElementById('demoSkinPicker').value);
+            var search = '?' + params.toString();
+            if (location.search === search)
+                location.reload();
+            else
+                location.search = search;
+        }
+
+        function demoBoot() {
+            var settings = demoReadSettings(location.search);
+            window.demoSettings = settings;
+            demoApplySkin(settings.skin);
+            document.getElementById('demoSkinPicker').value = settings.skin;
+            document.getElementById('demoToday').value = demoDayText(settings.today);
+            document.getElementById('demoDataSize').value = settings.data;
+            document.getElementById('demoSkinPicker').addEventListener('change', function (e) {
+                demoApplySkin(e.target.value); // the skin applies at once; the other settings on Reload
+            });
+            document.getElementById('demoToolbar').addEventListener('submit', demoReload);
+
+            // "Today": the chosen day at the current time of day. Overrides the dialog's clock (dlgWrapped.js).
+            if (settings.pinned) {
+                wrappedNow = function () {
+                    var real = new Date();
+                    return new Date(settings.today.getFullYear(), settings.today.getMonth(), settings.today.getDate(),
+                        real.getHours(), real.getMinutes(), real.getSeconds(), real.getMilliseconds());
+                };
+            }
+
+            window.demoDb = demoBuildDatabase({ size: settings.data, today: settings.today });
+            window.demoOnClose = function () {
+                var dialog = document.getElementById('demoDialog');
+                dialog.innerHTML = '<p class="demoClosed">The dialog is closed. Press Reload to open it again.</p>';
+            };
+
+            // What MediaMonkey does when it opens the dialog: build the controls, then call init() with the window as `this`.
+            demoInitControls(document.getElementById('demoDialog'));
+            var wnd = { title: '' };
+            init.call(wnd, {});
+            document.getElementById('demoWindowTitle').textContent = wnd.title;
+        }
+
+        demoBoot();
+    </script>
+</body>
+
+</html>

@@ -4,6 +4,11 @@
 
 var WRAPPED_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played';
 
+// Songs.TrackType values that count as music: 0 music, 3 classical, 4 music video
+// (MediaMonkey's order: music, podcast, audiobook, classical, musicvideo, video, tv, videopodcast).
+// Podcasts, audiobooks and videos would otherwise dominate minutes and top artists.
+var WRAPPED_MUSIC_TRACK_TYPES = '0, 3, 4';
+
 // Throws unless year is an integer in 1900..2999 (it ends up inside SQL text).
 function wrappedCheckYear(year) {
     if (typeof year !== 'number' || !Number.isInteger(year) || year < 1900 || year > 2999)
@@ -15,9 +20,10 @@ function wrappedBuildYearQuery(year) {
     wrappedCheckYear(year);
     var bounds = wrappedYearBoundsOle(year);
     return 'SELECT Played.IDSong, Played.PlayDate, Songs.SongTitle, Songs.Artist, Songs.Album, Songs.AlbumArtist, ' +
-        'Songs.Genre, Songs.SongLength, Songs.Year, Songs.DateAdded ' +
+        'Songs.IDAlbum, Songs.Genre, Songs.SongLength, Songs.Year, Songs.DateAdded ' +
         'FROM Played JOIN Songs ON Songs.ID = Played.IDSong ' +
-        'WHERE Played.PlayDate >= ' + Number(bounds.start) + ' AND Played.PlayDate < ' + Number(bounds.end);
+        'WHERE Played.PlayDate >= ' + Number(bounds.start) + ' AND Played.PlayDate < ' + Number(bounds.end) +
+        ' AND Songs.TrackType IN (' + WRAPPED_MUSIC_TRACK_TYPES + ')';
 }
 
 function wrappedNumber(value) {
@@ -41,6 +47,7 @@ function wrappedReadRows(qr) {
             artist: wrappedString(qr.fieldByName('Artist')),
             album: wrappedString(qr.fieldByName('Album')),
             albumArtist: wrappedString(qr.fieldByName('AlbumArtist')),
+            idAlbum: wrappedNumber(qr.fieldByName('IDAlbum')),
             genre: wrappedString(qr.fieldByName('Genre')),
             songLength: wrappedNumber(qr.fieldByName('SongLength')),
             year: wrappedNumber(qr.fieldByName('Year')),

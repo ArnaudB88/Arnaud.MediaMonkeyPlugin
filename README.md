@@ -39,20 +39,31 @@ Reads version from `Arnaud.MediaMonkeyPlugin.Wrapped\info.json` and outputs `Arn
 ### Install
 - Double click the `Arnaud.Wrapped.vx.y.z.mmip` file and follow the installation instructions.
 
+### Try it without MediaMonkey
+Open `Arnaud.MediaMonkeyPlugin.Wrapped\demo\index.html` in Edge or Chrome (a double-click is enough, no server needed).
+The page runs the real dialog and helper scripts on a made-up play history of five years, with a stand-in for
+MediaMonkey. The toolbar on top switches between a light and a dark skin, sets the date the dialog treats as
+"today" (pick a date before December to see the teaser), picks the amount of data (empty, a few weeks or five years)
+and reloads. The settings are kept in the address, for example `index.html?today=2026-12-03&data=full&skin=dark`.
+The demo folder is not part of the `.mmip` package.
+
 ### Limits
 - Only plays recorded by MediaMonkey count (plays from other players or devices only if they were synced into MediaMonkey).
 - Minutes are an estimate: track length × number of plays (a skipped track counts as a full play).
 
 ## Arnaud.MediaMonkeyPlugin.Tests
-Unit tests for the JavaScript helper files, built with [Jest](https://jestjs.io/).
+Unit tests for the JavaScript helper files, built with [Jest](https://jestjs.io/), and browser tests for the
+Wrapped dialog, built with [Playwright](https://playwright.dev/) running in Microsoft Edge.
 
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (v18 or later)
+- Microsoft Edge (included in Windows 10/11), for the browser tests
 
 ### Setup
-Install dependencies once before running tests:
+Install dependencies once before running tests. Playwright uses the installed Edge, so skip its browser download:
 ```powershell
 cd Arnaud.MediaMonkeyPlugin.Tests
+$env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
 npm install
 ```
 
@@ -60,10 +71,21 @@ npm install
 **From the command line:**
 ```powershell
 cd Arnaud.MediaMonkeyPlugin.Tests
-npm test
+npm test            # Jest unit tests
+npm run test:e2e    # Playwright browser tests (headless Edge)
 ```
 
-**From Visual Studio Test Explorer:**
+The browser tests open the Wrapped dialog's render functions and the demo page (`demo/index.html`) in headless Edge,
+in a light and a dark skin. They click through the story slides, the quiz, Pause/Play, the year picker and
+Recalculate, check reduced motion, scan the dialog with [axe-core](https://github.com/dequelabs/axe-core) for
+WCAG 2.2 AA violations (tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`), and compare screenshots of
+the slide row and the cards with the baselines in `e2e/demo.spec.js-snapshots/`. After an intended visual change,
+update the baselines and review the new images:
+```powershell
+npx playwright test e2e/demo.spec.js --update-snapshots
+```
+
+**From Visual Studio Test Explorer (Jest tests):**
 1. Open the solution in Visual Studio.
 2. Run `npm install` in the `Arnaud.MediaMonkeyPlugin.Tests` folder (see Setup above).
 3. Open **Test** > **Test Explorer**.

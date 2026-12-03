@@ -5,10 +5,14 @@
 
   <ItemGroup>
 	<Content Include="actions_add.js" />
+	<Content Include="demo\demoData.js" />
+	<Content Include="demo\index.html" />
+	<Content Include="demo\mmStandIn.js" />
 	<Content Include="dialogs\dlgWrapped.html" />
 	<Content Include="dialogs\dlgWrapped.js" />
 	<Content Include="helpers\wrappedCache.js" />
 	<Content Include="helpers\wrappedData.js" />
+	<Content Include="helpers\wrappedImages.js" />
 	<Content Include="helpers\wrappedStats.js" />
 	<Content Include="info.json" />
 	<Content Include="uninstall.js" />

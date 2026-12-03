@@ -368,3 +368,20 @@ describe('uninstall.js', () => {
     expect(fakeConsole.error).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('wrappedIsYearAvailable / wrappedDaysUntilAvailable (opens on December 1st)', () => {
+  const ctx = load();
+
+  test.each([
+    [2026, new Date(2026, 10, 30, 23, 59), false, 1],  // November 30th: tomorrow
+    [2026, new Date(2026, 11, 1, 0, 0), true, 0],      // December 1st, midnight
+    [2026, new Date(2026, 11, 31, 23, 59), true, 0],
+    [2026, new Date(2026, 0, 1, 9, 0), false, 334],    // January 1st
+    [2025, new Date(2026, 0, 1, 9, 0), true, 0],       // previous years are always available
+    [2020, new Date(2026, 5, 15), true, 0],
+    [2027, new Date(2026, 11, 3), false, 363]          // a future year
+  ])('year %p at %p -> available %p, %p days to go', (year, now, available, days) => {
+    expect(ctx.wrappedIsYearAvailable(year, now)).toBe(available);
+    expect(ctx.wrappedDaysUntilAvailable(year, now)).toBe(days);
+  });
+});

@@ -44,9 +44,9 @@ describe('wrappedBuildYearQuery', () => {
     const ctx = load();
     expect(ctx.wrappedBuildYearQuery(2024)).toBe(
       'SELECT Played.IDSong, Played.PlayDate, Songs.SongTitle, Songs.Artist, Songs.Album, Songs.AlbumArtist, ' +
-      'Songs.Genre, Songs.SongLength, Songs.Year, Songs.DateAdded ' +
+      'Songs.IDAlbum, Songs.Genre, Songs.SongLength, Songs.Year, Songs.DateAdded ' +
       'FROM Played JOIN Songs ON Songs.ID = Played.IDSong ' +
-      'WHERE Played.PlayDate >= 45292 AND Played.PlayDate < 45658'
+      'WHERE Played.PlayDate >= 45292 AND Played.PlayDate < 45658 AND Songs.TrackType IN (0, 3, 4)'
     );
   });
 
@@ -81,11 +81,11 @@ describe('wrappedReadRows', () => {
   test('maps every column to the row shape', () => {
     const qr = fakeQueryResults([{
       IDSong: 7, PlayDate: 45300.5, SongTitle: 'One', Artist: 'Metallica', Album: '...And Justice for All',
-      AlbumArtist: 'Metallica', Genre: 'Metal; Rock', SongLength: 446000, Year: 19880825, DateAdded: 44000.25,
+      AlbumArtist: 'Metallica', IDAlbum: 31, Genre: 'Metal; Rock', SongLength: 446000, Year: 19880825, DateAdded: 44000.25,
     }]);
     expect(load().wrappedReadRows(qr)).toEqual([{
       idSong: 7, playDate: 45300.5, title: 'One', artist: 'Metallica', album: '...And Justice for All',
-      albumArtist: 'Metallica', genre: 'Metal; Rock', songLength: 446000, year: 19880825, dateAdded: 44000.25,
+      albumArtist: 'Metallica', idAlbum: 31, genre: 'Metal; Rock', songLength: 446000, year: 19880825, dateAdded: 44000.25,
     }]);
   });
 
@@ -99,7 +99,7 @@ describe('wrappedReadRows', () => {
       IDSong: null, PlayDate: undefined, SongTitle: null, Album: undefined, Genre: null, SongLength: 'abc',
     }]);
     expect(load().wrappedReadRows(qr)).toEqual([{
-      idSong: 0, playDate: 0, title: '', artist: '', album: '', albumArtist: '',
+      idSong: 0, playDate: 0, title: '', artist: '', album: '', albumArtist: '', idAlbum: 0,
       genre: '', songLength: 0, year: 0, dateAdded: 0,
     }]);
   });
