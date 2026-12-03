@@ -1,20 +1,45 @@
-# Build script for Arnaud.MediaMonkeyPlugin.GeniusLyrics
+# Build script for the MediaMonkey plugins in this solution (Windows PowerShell 5.1 compatible).
+#   .\build.ps1                  -> Arnaud.GeniusLyrics.v<version>.mmip (default)
+#   .\build.ps1 -Plugin Wrapped  -> Arnaud.Wrapped.v<version>.mmip
 
-$pluginDir = Join-Path $PSScriptRoot "Arnaud.MediaMonkeyPlugin.GeniusLyrics"
+param(
+	[ValidateSet('GeniusLyrics', 'Wrapped')]
+	[string]$Plugin = 'GeniusLyrics'
+)
+
+# Per-plugin settings. Items are relative to the plugin folder and are packaged
+# only if they exist (files go to the zip root, folders keep their name).
+$plugins = @{
+	GeniusLyrics = @{
+		Folder       = "Arnaud.MediaMonkeyPlugin.GeniusLyrics"
+		OutputPrefix = "Arnaud.GeniusLyrics"
+		Items        = @("helpers", "info.json")
+	}
+	Wrapped      = @{
+		Folder       = "Arnaud.MediaMonkeyPlugin.Wrapped"
+		OutputPrefix = "Arnaud.Wrapped"
+		Items        = @("info.json", "actions_add.js", "uninstall.js", "helpers", "dialogs", "skin")
+	}
+}
+
+$config = $plugins[$Plugin]
+$pluginDir = Join-Path $PSScriptRoot $config.Folder
 $infoJsonPath = Join-Path $pluginDir "info.json"
+
+if (-not (Test-Path $infoJsonPath -PathType Leaf)) {
+	Write-Error "info.json not found: $infoJsonPath"
+	exit 1
+}
 
 # Read version from info.json
 $info = Get-Content $infoJsonPath -Raw | ConvertFrom-Json
 $version = $info.version
 
-$outputFileName = "Arnaud.GeniusLyrics.v$version.mmip"
+$outputFileName = "$($config.OutputPrefix).v$version.mmip"
 $outputPath = Join-Path $PSScriptRoot $outputFileName
 
 # Items to include in the package (contents of the plugin folder, not the folder itself)
-$itemsToZip = @(
-	Join-Path $pluginDir "helpers"
-	Join-Path $pluginDir "info.json"
-)
+$itemsToZip = @($config.Items | ForEach-Object { Join-Path $pluginDir $_ })
 
 # Remove existing output file if it exists
 if (Test-Path $outputPath) {

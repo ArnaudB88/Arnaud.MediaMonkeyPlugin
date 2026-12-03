@@ -1,8 +1,9 @@
 <Solution>
   <Folder Name="/Solution Items/">
-    <File Path=".github/copilot-instructions.md" />
     <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
     <File Path="build.ps1" />
+    <File Path="docs/wrapped-plan.md" />
     <File Path="README.md" />
   </Folder>
   <Project Path="Arnaud.MediaMonkeyPlugin.GeniusLyrics\Arnaud.MediaMonkeyPlugin.GeniusLyrics.esproj">
@@ -10,6 +11,10 @@
     <Deploy />
   </Project>
   <Project Path="Arnaud.MediaMonkeyPlugin.Tests\Arnaud.MediaMonkeyPlugin.Tests.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="Arnaud.MediaMonkeyPlugin.Wrapped\Arnaud.MediaMonkeyPlugin.Wrapped.esproj">
     <Build />
     <Deploy />
   </Project>

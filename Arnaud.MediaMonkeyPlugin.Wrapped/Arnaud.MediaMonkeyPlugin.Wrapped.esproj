@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.5171056">
+  <PropertyGroup>
+	<ProjectGuid>{A1B2C3D4-0003-0003-0003-000000000003}</ProjectGuid>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<Content Include="actions_add.js" />
+	<Content Include="dialogs\dlgWrapped.html" />
+	<Content Include="dialogs\dlgWrapped.js" />
+	<Content Include="helpers\wrappedCache.js" />
+	<Content Include="helpers\wrappedData.js" />
+	<Content Include="helpers\wrappedStats.js" />
+	<Content Include="info.json" />
+	<Content Include="uninstall.js" />
+  </ItemGroup>
+</Project>

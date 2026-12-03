@@ -1,0 +1,57 @@
+<!-- Wrapped: year-in-review dialog. Script order as in MediaMonkey's own dialogs: mminit.js, dialog script, commonControls.js. -->
+
+<html class="dialog">
+
+<head>
+    <title>Wrapped</title>
+    <script src="file:///mminit.js"></script>
+    <script src="dlgWrapped.js"></script>
+    <script type="module" src="file:///commonControls.js"></script>
+</head>
+
+<body data-posSaveName="dlgArnaudWrapped" data-defaultSize="760,680">
+    <style type="text/css">
+        /* Colors are inherited from the skin; only neutral grey tints are added, so light and dark skins both work. */
+        .wrappedContent { line-height: 1.4; }
+        .wrappedTitle { font-size: 1.5em; font-weight: bold; margin: 2px 0 10px 0; }
+        .wrappedCard { border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; background-color: rgba(128, 128, 128, 0.08); padding: 8px 10px; margin-bottom: 10px; }
+        .wrappedCardTitle { font-size: 0.85em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; margin-bottom: 6px; }
+        .wrappedGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 10px; }
+        .wrappedTotals { display: flex; flex-flow: row wrap; }
+        .wrappedStat { flex: 1 1 110px; margin: 4px 8px 4px 0; }
+        .wrappedStatValue { font-size: 1.6em; font-weight: bold; }
+        .wrappedStatLabel, .wrappedDetail, .wrappedNone { opacity: 0.7; }
+        .wrappedList { list-style: decimal; margin: 0; padding-left: 1.8em; }
+        .wrappedList li { margin-bottom: 4px; white-space: normal; overflow-wrap: anywhere; }
+        .wrappedDetail { display: block; font-size: 0.9em; }
+        .wrappedMonths { display: flex; flex-flow: row; height: 90px; }
+        .wrappedMonth { flex: 1 1 0; display: flex; flex-flow: column; margin: 0 2px; }
+        .wrappedBarTrack { flex: 1 1 auto; display: flex; flex-flow: column; justify-content: flex-end; background-color: rgba(128, 128, 128, 0.12); border-radius: 2px; }
+        .wrappedBar { background-color: currentColor; border-radius: 2px; min-height: 0; }
+        .wrappedMonthLabel { flex: 0 0 auto; text-align: center; font-size: 0.85em; opacity: 0.7; }
+        .wrappedRow { display: flex; flex-flow: row; padding: 3px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.2); }
+        .wrappedRow:last-child { border-bottom-width: 0; }
+        .wrappedRowLabel { flex: 0 0 11em; opacity: 0.7; }
+        .wrappedRowValue { flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
+        .wrappedMessage { padding: 40px 10px; text-align: center; font-size: 1.2em; white-space: normal; }
+        .wrappedError { padding: 20px 10px; white-space: normal; overflow-wrap: anywhere; }
+        .wrappedFooter { font-size: 0.85em; opacity: 0.7; min-height: 1.4em; }
+    </style>
+
+    <div class="flex column fill">
+        <div class="flex row verticalCenter padding">
+            <label>Year</label>
+            <div data-id="cbYear" data-control-class="Dropdown" data-init-params="{readOnly: true}" style="min-width: 7em"></div>
+            <div data-id="btnRecalculate" data-control-class="Button" data-tip="Read the play history again for this year">Recalculate</div>
+        </div>
+        <div data-id="wrappedContent" class="wrappedContent fill scrollable padding">
+            <div class="wrappedMessage">Loading...</div>
+        </div>
+        <div data-id="lblFooter" class="wrappedFooter paddingLeft"></div>
+        <div data-control-class="Buttons">
+            <div data-id="btnClose"></div>
+        </div>
+    </div>
+</body>
+
+</html>
