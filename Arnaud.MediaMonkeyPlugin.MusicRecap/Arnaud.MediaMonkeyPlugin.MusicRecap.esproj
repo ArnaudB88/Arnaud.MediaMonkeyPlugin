@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.5171056">
+  <PropertyGroup>
+	<ProjectGuid>{A1B2C3D4-0003-0003-0003-000000000003}</ProjectGuid>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<Content Include="actions_add.js" />
+	<Content Include="demo\demoData.js" />
+	<Content Include="demo\index.html" />
+	<Content Include="demo\mmStandIn.js" />
+	<Content Include="dialogs\dlgRecap.html" />
+	<Content Include="dialogs\dlgRecap.js" />
+	<Content Include="helpers\recapCache.js" />
+	<Content Include="helpers\recapData.js" />
+	<Content Include="helpers\recapImages.js" />
+	<Content Include="helpers\recapStats.js" />
+	<Content Include="info.json" />
+	<Content Include="README.md" />
+	<Content Include="uninstall.js" />
+  </ItemGroup>
+</Project>

@@ -1,11 +1,14 @@
 {
   "name": "arnaud-mediamonkeyplugin-tests",
   "version": "1.0.0",
-  "description": "Unit tests for lyricsSearch_add.js",
+  "description": "Unit tests (Jest) and browser tests (Playwright in Edge) for the MediaMonkey plugins",
   "scripts": {
-    "test": "jest"
+    "test": "jest",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "jest": "^29.7.0"
   }
 }
