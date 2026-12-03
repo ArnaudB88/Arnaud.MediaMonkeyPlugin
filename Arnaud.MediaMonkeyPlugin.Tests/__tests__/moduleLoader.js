@@ -52,6 +52,8 @@ function load(overrides = {}) {
     extractDivContent: context.extractDivContent,
     /** formatGeniusSegment exposed from the context */
     formatGeniusSegment: context.formatGeniusSegment,
+    /** describeGeniusError exposed from the context */
+    describeGeniusError: context.describeGeniusError,
     /** The window stub (gives access to lyricsSources) */
     window: fakeWindow,
     /** The stubs so tests can assert on them */

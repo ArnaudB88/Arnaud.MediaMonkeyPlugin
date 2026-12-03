@@ -1,5 +1,34 @@
 let rGenius = new LyricsSource();
 
+// Temporary diagnostics. With geniusDebug = true, a failed lookup shows these notes
+// as the lyrics result (provider "Genius (debug)") instead of "lyrics not found".
+var geniusDebug = false;
+var geniusDebugLines = [];
+function geniusLog(msg) {
+    geniusDebugLines.push(String(msg).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+    try {
+        if (window.callODS) window.callODS('Genius lyrics: ' + msg);
+    } catch (ex) { }
+}
+function geniusShowDebug() {
+    whatNext('[Genius debug]<br>' + geniusDebugLines.join('<br>'), 'Genius (debug)');
+}
+// MediaMonkey passes failed downloads to onFailure with the HTTP status in err.responseCode
+// and the body in err.response (these do not show up in JSON.stringify).
+function describeGeniusError(err) {
+    if (!err) return 'no error details';
+    let parts = [];
+    if (err.responseCode) parts.push('HTTP ' + err.responseCode);
+    if (err.message) parts.push(err.message);
+    if (err.response) parts.push('response start: ' + String(err.response).substring(0, 200).replace(/\s+/g, ' '));
+    if (parts.length) return parts.join(', ');
+    try {
+        return JSON.stringify(err);
+    } catch (ex) {
+        return String(err);
+    }
+}
+
 function extractDivContent(html, start) {
     let depth = 1;
     let pos = start;
@@ -21,8 +50,13 @@ function extractDivContent(html, start) {
 rGenius.onSuccess = function (html, xml) {
     let l = '';
     let p = '';
+    geniusDebugLines = [];
     try {
         let marker = 'data-lyrics-container="true"';
+        geniusLog('onSuccess: received ' + (html ? html.length : 0) + ' chars, title: '
+            + ((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html || '') || [])[1] || '(none)')
+            + ', lyrics containers: ' + (html ? html.split(marker).length - 1 : 0)
+            + ', start: ' + (html || '').substring(0, 200).replace(/\s+/g, ' '));
         let pos = 0;
         let idx;
 
@@ -58,15 +92,28 @@ rGenius.onSuccess = function (html, xml) {
         // Drop a leading translation section when the original lyrics follow it.
         l = l.replace(/^\[[^\]]*(?:translation|übersetzung)\][\s\S]*?(?=<br><br>\[)/i, '');
 
+        geniusLog('onSuccess: parsed ' + l.length + ' chars before cleanupLyrics');
         l = cleanupLyrics(l);
+        geniusLog('onSuccess: ' + (l ? l.length : 0) + ' chars after cleanupLyrics');
         if (l) p = 'genius.com';
     } catch (ex) {
+        geniusLog('onSuccess: exception ' + ex);
         l = '';
+    }
+    if (!l && geniusDebug) {
+        geniusShowDebug();
+        return;
     }
     whatNext(l, p);
 };
 
 rGenius.onFailure = function (err) {
+    geniusDebugLines = [];
+    geniusLog('onFailure: download failed: ' + describeGeniusError(err));
+    if (geniusDebug) {
+        geniusShowDebug();
+        return;
+    }
     requestNext();
 }
 rGenius.host = 'https://genius.com/%artist%-%title%-lyrics';

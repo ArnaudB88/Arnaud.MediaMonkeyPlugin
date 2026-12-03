@@ -23,7 +23,7 @@ npm install   # REQUIRED once before the first test run; node_modules is gitigno
 npm test      # runs jest
 ```
 - **Always run `npm install` before the first `npm test`** in a fresh checkout, or Jest will not be found.
-- Expected result: **2 test suites, 34 tests, all passing** (~0.5 s).
+- Expected result: **2 test suites, 39 tests, all passing** (~0.5 s).
 - **Known noise, NOT a failure:** Jest writes to stderr, so PowerShell wraps the output in a red `node.exe : ... NativeCommandError`. Judge success only by the `Test Suites: N passed` / `Tests: N passed` summary lines, never by the presence of red text. Exit code is 0 on success.
 - **Offline safety:** `__tests__/lyricsSearch_add.parsing.test.js` reads cached HTML fixtures from `resources/*.html`; existing Genius integration cases fetch and cache a missing HTML fixture. Keep each song-specific case paired with its expected `resources/<song>.txt` output so tests can run offline. **Do NOT delete the HTML fixtures** — a missing integration fixture triggers a Genius.com fetch (30 s timeout).
 - **New song fixtures:** Ask the user for the exact Genius URL before adding a real-song parsing test; do not guess or search for it. Once supplied, declare the URL and use `getHtml(url, fixturePath)` so the first test run fetches and caches the HTML. Keep the paired TXT as the reviewed expected output, and only store content the project is authorized to retain.
@@ -73,12 +73,13 @@ Runs in MediaMonkey's global scope; relies on host-provided globals (`LyricsSour
 - `let rGenius = new LyricsSource();` — registered via `window.lyricsSources.unshift(rGenius)` (must be the first source).
 - `function extractDivContent(html, start)` — balanced `<div>` extractor used to grab the lyrics container.
 - `rGenius.onSuccess(html, xml)` — locates `data-lyrics-container="true"`, extracts the div, removes `<svg>`, inserts `<br><br>` before each `[Section]` header, strips all tags except `<br>`, trims preamble and a leading translation section, runs `cleanupLyrics`, then calls `whatNext(lyrics, provider).
-- `rGenius.onFailure(err)` — calls `requestNext()`.
+- `rGenius.onFailure(err)` — logs `describeGeniusError(err)` (MediaMonkey puts the HTTP status in `err.responseCode` and the body in `err.response`; they do not show in `JSON.stringify`), then calls `requestNext()`.
+- Diagnostics: `geniusLog` writes to `window.callODS` (silent in non-debug MediaMonkey builds). Setting `var geniusDebug = true` in an installed copy shows the trace as the lyrics result (provider `Genius (debug)`) instead of "not found"; keep it `false` in the repo.
 - `rGenius.host = 'https://genius.com/%artist%-%title%-lyrics'`, `rGenius.sendString = ''`, `rGenius.name = 'Genius'`.
 - `function formatGeniusSegment(s)` — assigned to both `rGenius.formatArtist` and `rGenius.formatTitle`.
 
 ## Test Architecture
-- `__tests__/moduleLoader.js` exposes `load(overrides)`, which runs the source in a Node `vm` context with stubbed globals: `window` (with `lyricsSources: []`), `LyricsSource` (empty ctor), `cleanupLyrics`, `whatNext`, `requestNext`. It returns `{ rGenius, extractDivContent, formatGeniusSegment, window, stubs }`.
+- `__tests__/moduleLoader.js` exposes `load(overrides)`, which runs the source in a Node `vm` context with stubbed globals: `window` (with `lyricsSources: []`), `LyricsSource` (empty ctor), `cleanupLyrics`, `whatNext`, `requestNext`. It returns `{ rGenius, extractDivContent, formatGeniusSegment, describeGeniusError, window, stubs }`.
 - Top-level `function`/`var` declarations in the source become properties of the VM context, which is how `extractDivContent` and `formatGeniusSegment` are exposed. **Any new helper you want to unit-test must be a top-level declaration** so the loader can surface it.
 - Tests inject behavior via `load({ cleanupLyrics, whatNext, requestNext })` overrides and assert on captured values.
 - Song-specific parsing tests use paired `resources/<genius-slug>.html` and `resources/<genius-slug>.txt` fixtures. The Metallica expected output omits the leading translation section; keep the fixture-backed test offline after the HTML is cached.

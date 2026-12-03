@@ -238,4 +238,38 @@ describe('rGenius.onFailure', () => {
     rGenius.onFailure(new Error('network error'));
     expect(requestNext).toHaveBeenCalledTimes(1);
   });
+
+  test('calls requestNext for an HTTP 403 error from MediaMonkey', () => {
+    const requestNext = jest.fn();
+    const whatNext = jest.fn();
+    const { rGenius } = load({ requestNext, whatNext });
+    rGenius.onFailure({ responseCode: 403, response: '<!DOCTYPE html><title>Genius</title>' });
+    expect(requestNext).toHaveBeenCalledTimes(1);
+    expect(whatNext).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// describeGeniusError
+// ---------------------------------------------------------------------------
+describe('describeGeniusError', () => {
+  const { describeGeniusError } = load();
+
+  test('reports the HTTP status and the start of the response', () => {
+    const err = { responseCode: 403, response: '<!DOCTYPE html>\n  <title>Genius</title>' };
+    expect(describeGeniusError(err)).toBe('HTTP 403, response start: <!DOCTYPE html> <title>Genius</title>');
+  });
+
+  test('limits the response to 200 characters', () => {
+    const err = { responseCode: 500, response: 'x'.repeat(500) };
+    expect(describeGeniusError(err)).toBe('HTTP 500, response start: ' + 'x'.repeat(200));
+  });
+
+  test('reports an Error message', () => {
+    expect(describeGeniusError(new Error('network error'))).toBe('network error');
+  });
+
+  test('reports missing error details', () => {
+    expect(describeGeniusError(undefined)).toBe('no error details');
+  });
 });
