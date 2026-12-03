@@ -13,4 +13,8 @@
     <Build />
     <Deploy />
   </Project>
+  <Project Path="Arnaud.MediaMonkeyPlugin.MusicRecap\Arnaud.MediaMonkeyPlugin.MusicRecap.esproj">
+    <Build />
+    <Deploy />
+  </Project>
 </Solution>
