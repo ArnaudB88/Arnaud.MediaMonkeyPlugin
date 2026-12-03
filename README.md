@@ -15,32 +15,32 @@ Reads version from `info.json`, packages `helpers` folder + `info.json`, outputs
 ### Install
 - Double click the `Arnaud.GeniusLyrics.mmip` file and follow the installation instructions.
 
-## Arnaud.MediaMonkeyPlugin.Wrapped
-A "year in music" summary for MediaMonkey 5, built from MediaMonkey's own play history.
-Open it with **Reports > Wrapped...**, pick a year and see your total plays, estimated minutes,
+## Arnaud.MediaMonkeyPlugin.MusicRecap
+**Music Recap**: a "year in music" summary for MediaMonkey 5, built from MediaMonkey's own play history.
+Open it with **Reports > Music Recap...**, pick a year and see your total plays, estimated minutes,
 top artists, tracks, albums and genres, busiest month and weekday, longest listening streak,
 the song you had "on repeat" and what was new in your library that year.
 
 ### Read-only
 - The addon only reads the MediaMonkey database (`SELECT` queries). It never changes your
   library, play counts or settings. A unit test guards this rule.
-- The only thing it writes is a small JSON cache per year in the `ArnaudWrapped` folder inside
+- The only thing it writes is a small JSON cache per year in the `MusicRecap` folder inside
   the MediaMonkey data folder. A year calculated after it ended is read from that cache; the
   current year is recalculated at most once a day, or when you click **Recalculate**.
-- Uninstalling the addon removes the `ArnaudWrapped` folder.
+- Uninstalling the addon removes the `MusicRecap` folder.
 
 ### Build
 Run from solution root:
 ```powershell
-.\build.ps1 -Plugin Wrapped
+.\build.ps1 -Plugin MusicRecap
 ```
-Reads version from `Arnaud.MediaMonkeyPlugin.Wrapped\info.json` and outputs `Arnaud.Wrapped.vx.y.z.mmip` at solution root.
+Reads version from `Arnaud.MediaMonkeyPlugin.MusicRecap\info.json` and outputs `Arnaud.MusicRecap.vx.y.z.mmip` at solution root.
 
 ### Install
-- Double click the `Arnaud.Wrapped.vx.y.z.mmip` file and follow the installation instructions.
+- Double click the `Arnaud.MusicRecap.vx.y.z.mmip` file and follow the installation instructions.
 
 ### Try it without MediaMonkey
-Open `Arnaud.MediaMonkeyPlugin.Wrapped\demo\index.html` in Edge or Chrome (a double-click is enough, no server needed).
+Open `Arnaud.MediaMonkeyPlugin.MusicRecap\demo\index.html` in Edge or Chrome (a double-click is enough, no server needed).
 The page runs the real dialog and helper scripts on a made-up play history of five years, with a stand-in for
 MediaMonkey. The toolbar on top switches between a light and a dark skin, sets the date the dialog treats as
 "today" (pick a date before December to see the teaser), picks the amount of data (empty, a few weeks or five years)
@@ -53,7 +53,7 @@ The demo folder is not part of the `.mmip` package.
 
 ## Arnaud.MediaMonkeyPlugin.Tests
 Unit tests for the JavaScript helper files, built with [Jest](https://jestjs.io/), and browser tests for the
-Wrapped dialog, built with [Playwright](https://playwright.dev/) running in Microsoft Edge.
+Music Recap dialog, built with [Playwright](https://playwright.dev/) running in Microsoft Edge.
 
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (v18 or later)
@@ -75,7 +75,7 @@ npm test            # Jest unit tests
 npm run test:e2e    # Playwright browser tests (headless Edge)
 ```
 
-The browser tests open the Wrapped dialog's render functions and the demo page (`demo/index.html`) in headless Edge,
+The browser tests open the Music Recap dialog's render functions and the demo page (`demo/index.html`) in headless Edge,
 in a light and a dark skin. They click through the story slides, the quiz, Pause/Play, the year picker and
 Recalculate, check reduced motion, scan the dialog with [axe-core](https://github.com/dequelabs/axe-core) for
 WCAG 2.2 AA violations (tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`), and compare screenshots of

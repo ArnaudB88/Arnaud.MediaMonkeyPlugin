@@ -1,8 +1,8 @@
-// Wrapped demo: a seeded, deterministic library and play history for demo/index.html.
+// Music Recap demo: a seeded, deterministic library and play history for demo/index.html.
 // Every artist, album and song name here is made up. Never packaged (build.ps1 lists the items it ships).
 //
-// DOM-free on purpose, so Jest can load it in a vm (see __tests__/wrappedDemo.test.js).
-// Read-only like the addon: demoRunQuery only answers the two SELECTs the helpers send (helpers/wrappedData.js)
+// DOM-free on purpose, so Jest can load it in a vm (see __tests__/recapDemo.test.js).
+// Read-only like the addon: demoRunQuery only answers the two SELECTs the helpers send (helpers/recapData.js)
 // and honours the PlayDate bounds and the TrackType list it parses from the SQL text.
 //
 // Shape of the fake database (window.demoDb):

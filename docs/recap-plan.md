@@ -1,11 +1,11 @@
-# Plan: "MediaMonkey Wrapped" addon (year-in-review)
+# Plan: "Music Recap" addon (year-in-review)
 
 Status: **draft, awaiting approval**. No code has been written yet.
 
 ## Goal
 
 A MediaMonkey 5 addon that shows a simple "your year in music" summary
-(Spotify Wrapped-like) built from MediaMonkey's own play history.
+(like Spotify's yearly review) built from MediaMonkey's own play history.
 
 ## Decisions so far
 
@@ -13,7 +13,7 @@ A MediaMonkey 5 addon that shows a simple "your year in music" summary
 |---|---|
 | Target | MediaMonkey 5 only (`minAppVersion` 5.x) |
 | UI | Simple first: one dialog, one page of cards. No slide animations in v1 |
-| Placement | New project `Arnaud.MediaMonkeyPlugin.Wrapped` in this solution |
+| Placement | New project `Arnaud.MediaMonkeyPlugin.MusicRecap` in this solution |
 | Write behaviour | Read-only towards MediaMonkey and its database (see below) |
 | Caching | JSON cache per year in the MediaMonkey data folder (see below) |
 | Work method | New branch, implementation split over subagents with disjoint files |
@@ -52,7 +52,7 @@ parts used for this plan:
   so it dies with the dialog.
 - **UI hook:** `actions_add.js` defines `actions.x = { title, icon, execute }` and pushes
   it into `window._menuItems.reports.action.submenu`; `execute` calls
-  `uitools.openDialog('dlgWrapped', { show: true, modal: true, title })`.
+  `uitools.openDialog('dlgRecap', { show: true, modal: true, title })`.
 - **Writable location:** `app.filesystem.getDataFolder()` (per-user). The addon
   install folder may be read-only. File IO: `app.filesystem.saveTextToFileAsync`,
   `loadTextFromFileAsync`, `fileExistsAsync`.
@@ -75,7 +75,7 @@ built, and it is enforced by a test:
    `REPLACE`, `CREATE`, `DROP`, `ALTER`, `PRAGMA`, `VACUUM`, `ATTACH`), or
    `app.setValue`. This protects the rule against future edits.
 3. **Application: additive only.** The only `_add.js` file is `actions_add.js`, which
-   *adds* one action and one menu entry (Reports → "Wrapped..."). No `init.js`, no
+   *adds* one action and one menu entry (Reports → "Music Recap..."). No `init.js`, no
    overrides of core functions, no `mainwindow_add.js`, no hotkeys, no options panel.
    Nothing runs until you click the menu item.
 4. **The one write:** the cache file (next section), in the addon's own sub-folder of the
@@ -92,7 +92,7 @@ leaves MediaMonkey as it was.
 Yes, with one nuance: a past year is effectively final, but the **current year changes
 with every play**. Plan:
 
-- **Cache file per year:** `<DataFolder>\ArnaudWrapped\wrapped-<year>.json`, holding the
+- **Cache file per year:** `<DataFolder>\MusicRecap\recap-<year>.json`, holding the
   computed stats (a few KB), `computedAt`, the addon version and a `schemaVersion`.
 - **Opening the dialog for a year:**
   - Cache exists for a **past year** and was computed **after that year ended** → show it, **zero DB calls**.
@@ -111,7 +111,7 @@ Why one query that fetches play rows, instead of many `GROUP BY` queries like th
   in Jest without MediaMonkey or a database.
 
 Phase 0 measures the real query time. If it turns out to be very fast (< 200 ms), the cache
-stays anyway because you asked for it, but it is small and isolated (`wrappedCache.js`).
+stays anyway because you asked for it, but it is small and isolated (`recapCache.js`).
 
 Query shape (column names confirmed above; date bounds computed in JS as OLE numbers):
 
@@ -140,27 +140,27 @@ a tree node in the left panel instead of a dialog (see `samples/customNodes`).
 ## Project layout
 
 ```
-Arnaud.MediaMonkeyPlugin.Wrapped/
-├─ Arnaud.MediaMonkeyPlugin.Wrapped.esproj
-├─ info.json                 # id "arnaud-wrapped", type "general", version 0.0.x until final (then 1.0.0), minAppVersion 5.0.4
+Arnaud.MediaMonkeyPlugin.MusicRecap/
+├─ Arnaud.MediaMonkeyPlugin.MusicRecap.esproj
+├─ info.json                 # id "arnaud-music-recap", type "general", version 0.0.x until final (then 1.0.0), minAppVersion 5.0.4
 ├─ actions_add.js            # action + Reports menu entry (only extension point)
-├─ uninstall.js              # removes <DataFolder>\ArnaudWrapped\
+├─ uninstall.js              # removes <DataFolder>\MusicRecap\
 ├─ helpers/
-│  ├─ wrappedStats.js        # PURE: OLE date conversion, aggregation, streaks (top-level functions)
-│  ├─ wrappedData.js         # the single SELECT + reading QueryResults into plain row objects
-│  └─ wrappedCache.js        # load/save JSON cache, freshness rules
+│  ├─ recapStats.js        # PURE: OLE date conversion, aggregation, streaks (top-level functions)
+│  ├─ recapData.js         # the single SELECT + reading QueryResults into plain row objects
+│  └─ recapCache.js        # load/save JSON cache, freshness rules
 └─ dialogs/
-   ├─ dlgWrapped.html
-   └─ dlgWrapped.js          # renders the stats object; year picker; Recalculate
+   ├─ dlgRecap.html
+   └─ dlgRecap.js          # renders the stats object; year picker; Recalculate
 Arnaud.MediaMonkeyPlugin.Tests/__tests__/
-├─ wrappedLoader.js          # vm loader for the Wrapped helpers (lyrics loader stays untouched)
-├─ wrappedStats.test.js
-├─ wrappedCache.test.js      # freshness rules with a stubbed app.filesystem
-└─ wrapped.readonly.test.js  # the guard test
+├─ recapLoader.js          # vm loader for the Music Recap helpers (lyrics loader stays untouched)
+├─ recapStats.test.js
+├─ recapCache.test.js      # freshness rules with a stubbed app.filesystem
+└─ recap.readonly.test.js  # the guard test
 ```
 
 **Contract between the parts:** the stats object is defined first, in
-`wrappedStats.js` JSDoc, so the parts can be built in parallel:
+`recapStats.js` JSDoc, so the parts can be built in parallel:
 
 ```js
 { schemaVersion, year, computedAt,
@@ -177,11 +177,11 @@ Arnaud.MediaMonkeyPlugin.Tests/__tests__/
 | # | Phase | Who | Output |
 |---|---|---|---|
 | 0 | **Spike** in a running MediaMonkey 5: minimal `actions_add.js` + empty dialog; run the year query; time it; check `PlayDate` local/UTC | You run it, I prepare it | Confirmed facts, timing |
-| 1 | Stats engine + tests | Subagent A | `wrappedStats.js`, `wrappedLoader.js`, `wrappedStats.test.js` |
-| 2 | Data + cache layer + tests | Subagent B | `wrappedData.js`, `wrappedCache.js`, `uninstall.js`, `wrappedCache.test.js` |
+| 1 | Stats engine + tests | Subagent A | `recapStats.js`, `recapLoader.js`, `recapStats.test.js` |
+| 2 | Data + cache layer + tests | Subagent B | `recapData.js`, `recapCache.js`, `uninstall.js`, `recapCache.test.js` |
 | 3 | Addon shell + UI | Subagent C | `info.json`, `actions_add.js`, `dialogs/*` |
 | 4 | Build, solution, docs | Subagent D | `build.ps1` takes a `-Plugin` parameter (default GeniusLyrics, so the current usage keeps working), `.esproj`, `.slnx`, README, AGENTS.md section |
-| 5 | Integration | Main session | Guard test, full `npm test`, review of every diff, `.\build.ps1 -Plugin Wrapped` |
+| 5 | Integration | Main session | Guard test, full `npm test`, review of every diff, `.\build.ps1 -Plugin MusicRecap` |
 | 6 | Manual test in MediaMonkey 5 | You | Install the `.mmip`, check the numbers against the Statistics report |
 
 Phases 1–4 run in parallel: each subagent owns a disjoint set of files and works from the
@@ -190,7 +190,7 @@ anything is committed.
 
 ## Branching
 
-- New branch `feature/wrapped` from `main`.
+- New feature branch from `main`.
 - Precondition: the uncommitted work on `bugfixes-v105` (lyrics fix, tests, AGENTS.md) is
   committed or stashed first, so it does not leak into the new branch.
 - Nothing is committed or pushed without your go-ahead.

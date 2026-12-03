@@ -1,8 +1,8 @@
-// Wrapped uninstall script (info.json "uninstallScript"). MediaMonkey runs it once, in the main
-// window, after the addon is removed. It removes the addon's cache folder <DataFolder>\ArnaudWrapped.
+// Music Recap uninstall script (info.json "uninstallScript"). MediaMonkey runs it once, in the main
+// window, after the addon is removed. It removes the addon's cache folder <DataFolder>\MusicRecap.
 // The helpers are not loaded here, so the path is built locally.
 
-function wrappedUninstallCacheFolder() {
+function recapUninstallCacheFolder() {
     var fs = app.filesystem;
     var local = function (promise) {
         return (typeof window !== 'undefined' && window && typeof window.localPromise === 'function') ? window.localPromise(promise) : promise;
@@ -12,7 +12,7 @@ function wrappedUninstallCacheFolder() {
         return Promise.resolve(false); // never fall back to a relative path
     if (!/[\\/]$/.test(base))
         base += '\\';
-    var dir = base + 'ArnaudWrapped';
+    var dir = base + 'MusicRecap';
     return local(fs.dirExistsAsync(dir)).then(function (exists) {
         if (!exists)
             return false;
@@ -22,9 +22,9 @@ function wrappedUninstallCacheFolder() {
             return true;
         });
     }).catch(function (e) {
-        console.error('Wrapped: could not remove cache folder ' + dir, e);
+        console.error('Music Recap: could not remove cache folder ' + dir, e);
         return false;
     });
 }
 
-var wrappedUninstallPromise = wrappedUninstallCacheFolder();
+var recapUninstallPromise = recapUninstallCacheFolder();

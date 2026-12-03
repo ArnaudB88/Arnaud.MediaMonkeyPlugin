@@ -1,9 +1,9 @@
 # Build script for the MediaMonkey plugins in this solution (Windows PowerShell 5.1 compatible).
 #   .\build.ps1                  -> Arnaud.GeniusLyrics.v<version>.mmip (default)
-#   .\build.ps1 -Plugin Wrapped  -> Arnaud.Wrapped.v<version>.mmip
+#   .\build.ps1 -Plugin MusicRecap -> Arnaud.MusicRecap.v<version>.mmip
 
 param(
-	[ValidateSet('GeniusLyrics', 'Wrapped')]
+	[ValidateSet('GeniusLyrics', 'MusicRecap')]
 	[string]$Plugin = 'GeniusLyrics'
 )
 
@@ -15,9 +15,9 @@ $plugins = @{
 		OutputPrefix = "Arnaud.GeniusLyrics"
 		Items        = @("helpers", "info.json")
 	}
-	Wrapped      = @{
-		Folder       = "Arnaud.MediaMonkeyPlugin.Wrapped"
-		OutputPrefix = "Arnaud.Wrapped"
+	MusicRecap   = @{
+		Folder       = "Arnaud.MediaMonkeyPlugin.MusicRecap"
+		OutputPrefix = "Arnaud.MusicRecap"
 		Items        = @("info.json", "actions_add.js", "uninstall.js", "helpers", "dialogs", "skin")
 	}
 }

@@ -1,8 +1,8 @@
 'use strict';
 
-const { loadWrapped } = require('./wrappedLoader');
+const { loadRecap } = require('./recapLoader');
 
-const ctx = loadWrapped(['helpers/wrappedStats.js']);
+const ctx = loadRecap(['helpers/recapStats.js']);
 const NOW = new Date('2026-12-03T10:00:00Z');
 
 // OLE date for a naive wall-clock time.
@@ -28,34 +28,34 @@ function row(overrides = {}) {
 }
 
 function stats(rows) {
-  return ctx.computeWrappedStats(rows, 2026, NOW);
+  return ctx.computeRecapStats(rows, 2026, NOW);
 }
 
 describe('OLE date helpers', () => {
   test('schema version is 3', () => {
-    expect(ctx.WRAPPED_SCHEMA_VERSION).toBe(3);
+    expect(ctx.RECAP_SCHEMA_VERSION).toBe(3);
   });
 
   test('year bounds are Jan 1 of the year and of the next year', () => {
-    expect(ctx.wrappedYearBoundsOle(2026)).toEqual({ start: 46023, end: 46388 });
-    expect(ctx.wrappedYearBoundsOle(2024)).toEqual({ start: 45292, end: 45658 }); // leap year: 366 days
+    expect(ctx.recapYearBoundsOle(2026)).toEqual({ start: 46023, end: 46388 });
+    expect(ctx.recapYearBoundsOle(2024)).toEqual({ start: 45292, end: 45658 }); // leap year: 366 days
   });
 
   test('OLE 46023 is 2026-01-01 00:00 wall-clock', () => {
-    const d = ctx.wrappedOleToDate(46023);
+    const d = ctx.recapOleToDate(46023);
     expect([d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()]).toEqual([2026, 0, 1, 0, 0]);
-    expect(ctx.wrappedOleToDayKey(46023)).toBe('2026-01-01');
+    expect(ctx.recapOleToDayKey(46023)).toBe('2026-01-01');
   });
 
   test('the fraction is the time of day', () => {
-    const d = ctx.wrappedOleToDate(46023.75);
+    const d = ctx.recapOleToDate(46023.75);
     expect([d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()]).toEqual([1, 18, 0]);
-    expect(ctx.wrappedOleToDayKey(46023.75)).toBe('2026-01-01');
-    expect(ctx.wrappedOleToDayKey(ole(2026, 12, 31, 23, 59))).toBe('2026-12-31');
+    expect(ctx.recapOleToDayKey(46023.75)).toBe('2026-01-01');
+    expect(ctx.recapOleToDayKey(ole(2026, 12, 31, 23, 59))).toBe('2026-12-31');
   });
 });
 
-describe('wrappedSplitMulti', () => {
+describe('recapSplitMulti', () => {
   test.each([
     ['A; B ;C', ['A', 'B', 'C']],
     ['Solo', ['Solo']],
@@ -64,11 +64,11 @@ describe('wrappedSplitMulti', () => {
     [null, []],
     [undefined, []]
   ])('%p -> %p', (input, expected) => {
-    expect(ctx.wrappedSplitMulti(input)).toEqual(expected);
+    expect(ctx.recapSplitMulti(input)).toEqual(expected);
   });
 });
 
-describe('computeWrappedStats', () => {
+describe('computeRecapStats', () => {
   test('empty rows give zeros, empty arrays and nulls', () => {
     expect(stats([])).toEqual({
       schemaVersion: 3,
@@ -243,7 +243,7 @@ describe('computeWrappedStats', () => {
   });
 });
 
-describe('computeWrappedStats albums', () => {
+describe('computeRecapStats albums', () => {
   test('albums with an IDAlbum group by id, even when names or album artists differ', () => {
     const s = stats([
       row({ idAlbum: 7, album: 'Live', albumArtist: 'Band' }),
@@ -268,7 +268,7 @@ describe('computeWrappedStats albums', () => {
   });
 });
 
-describe('computeWrappedStats v3 fields', () => {
+describe('computeRecapStats v3 fields', () => {
   test('artist days count distinct calendar days, not plays', () => {
     const s = stats([
       row({ artist: 'A', playDate: ole(2026, 2, 1, 9) }),
@@ -358,7 +358,7 @@ describe('computeWrappedStats v3 fields', () => {
 });
 
 // Independent re-calculation: a brute-force reference over a seeded random year of plays.
-describe('computeWrappedStats cross-check against a brute-force reference', () => {
+describe('computeRecapStats cross-check against a brute-force reference', () => {
   function random(seed) {
     return () => {
       seed = (seed + 0x6d2b79f5) | 0;

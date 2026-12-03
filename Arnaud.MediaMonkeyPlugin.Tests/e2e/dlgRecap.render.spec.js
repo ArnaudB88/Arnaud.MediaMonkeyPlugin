@@ -3,12 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 
-// Renders the Wrapped dialog's HTML (the real pure render functions from dialogs/dlgWrapped.js) in Edge,
+// Renders the Music Recap dialog's HTML (the real pure render functions from dialogs/dlgRecap.js) in Edge,
 // with the dialog's own <style> block, and drives init() against a minimal MediaMonkey stand-in.
 // Outside MediaMonkey `requirejs` and `_` are absent, so the script only declares its functions.
-const DIALOG_DIR = path.resolve(__dirname, '../../Arnaud.MediaMonkeyPlugin.Wrapped/dialogs');
-const DIALOG_SCRIPT = path.join(DIALOG_DIR, 'dlgWrapped.js');
-const DIALOG_STYLE = /<style[^>]*>([\s\S]*?)<\/style>/.exec(fs.readFileSync(path.join(DIALOG_DIR, 'dlgWrapped.html'), 'utf8'))[1];
+const DIALOG_DIR = path.resolve(__dirname, '../../Arnaud.MediaMonkeyPlugin.MusicRecap/dialogs');
+const DIALOG_SCRIPT = path.join(DIALOG_DIR, 'dlgRecap.js');
+const DIALOG_STYLE = /<style[^>]*>([\s\S]*?)<\/style>/.exec(fs.readFileSync(path.join(DIALOG_DIR, 'dlgRecap.html'), 'utf8'))[1];
 
 // A 1×1 PNG, standing in for an artist image or album art.
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -57,9 +57,9 @@ test.beforeEach(async ({ page }) => {
 
 test('renders the stats page with every card', async ({ page }) => {
   await page.evaluate((stats) => {
-    document.getElementById('content').innerHTML = window.wrappedRenderStatsHtml(stats);
+    document.getElementById('content').innerHTML = window.recapRenderStatsHtml(stats);
   }, STATS);
-  await expect(page.locator('.wrappedTitle')).toHaveText('Your 2026 in music');
+  await expect(page.locator('.recapTitle')).toHaveText('Your 2026 in music');
   for (const title of ['Plays per month', 'Highlights']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
@@ -68,34 +68,34 @@ test('renders the stats page with every card', async ({ page }) => {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeHidden();
   }
   await expect(page.getByRole('button', { name: 'Show your top lists' })).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('.wrappedMonth')).toHaveCount(12);
+  await expect(page.locator('.recapMonth')).toHaveCount(12);
 });
 
 test('library text is shown as text, never run as HTML', async ({ page }) => {
   const dialogs = [];
   page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); });
   await page.evaluate((stats) => {
-    document.getElementById('content').innerHTML = window.wrappedRenderPageHtml(stats, 0, {});
+    document.getElementById('content').innerHTML = window.recapRenderPageHtml(stats, 0, {});
   }, STATS);
-  await expect(page.locator('.wrappedList').getByText('<img src=x onerror=alert(1)>')).toBeAttached(); // in the (hidden) top lists
+  await expect(page.locator('.recapList').getByText('<img src=x onerror=alert(1)>')).toBeAttached(); // in the (hidden) top lists
   await expect(page.locator('#content img')).toHaveCount(0);
   expect(dialogs).toEqual([]);
 });
 
 test('shows the "in the making" teaser before December', async ({ page }) => {
   await page.evaluate(() => {
-    document.getElementById('content').innerHTML = window.wrappedRenderTeaserHtml(2026, 12);
+    document.getElementById('content').innerHTML = window.recapRenderTeaserHtml(2026, 12);
   });
-  await expect(page.locator('#content')).toContainText('2026 Wrapped');
+  await expect(page.locator('#content')).toContainText('2026 Music Recap');
   await expect(page.locator('#content')).toContainText('12 days to go');
 });
 
 test('slide row: wide current slide with a flush picture, two narrow previews, no opacity on text', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); // no slide-in animation while measuring
   await page.evaluate((stats) => {
-    document.getElementById('content').innerHTML = window.wrappedRenderPageHtml(stats, 1, {});
+    document.getElementById('content').innerHTML = window.recapRenderPageHtml(stats, 1, {});
   }, STATS);
-  const slides = page.locator('.wrappedSlide');
+  const slides = page.locator('.recapSlide');
   await expect(slides).toHaveCount(3);
   const [wide, first, second] = await Promise.all([0, 1, 2].map((i) => slides.nth(i).boundingBox()));
   if (!wide || !first || !second) throw new Error('slides are not laid out');
@@ -103,12 +103,12 @@ test('slide row: wide current slide with a flush picture, two narrow previews, n
   expect(Math.abs(first.width - second.width)).toBeLessThan(1);
   expect(wide.x).toBeLessThan(first.x);
 
-  const pic = await slides.nth(0).locator('.wrappedPic').boundingBox();
+  const pic = await slides.nth(0).locator('.recapPic').boundingBox();
   if (!pic) throw new Error('no picture');
   expect(Math.abs(pic.x - wide.x)).toBeLessThan(1);
   expect(Math.abs(pic.y - wide.y)).toBeLessThan(1);
   expect(Math.abs(pic.height - wide.height)).toBeLessThan(1);
-  await expect(slides.nth(0).locator('.wrappedPicInitial')).toHaveText('A');
+  await expect(slides.nth(0).locator('.recapPicInitial')).toHaveText('A');
 
   await expect(page.getByRole('region', { name: 'Your 2026 story' })).toBeVisible();
   await expect(page.getByRole('group', { name: '2 of 6: Your top artist' })).toBeVisible();
@@ -125,12 +125,12 @@ test('slide row: wide current slide with a flush picture, two narrow previews, n
 test('every slide fits its spot without overflowing the card', async ({ page }) => {
   for (let index = 0; index < 6; index++) {
     await page.evaluate(({ stats, index }) => {
-      const quiz = { options: window.wrappedQuizOptions(stats, () => 0), answer: 0 };
-      document.getElementById('content').innerHTML = window.wrappedRenderSlidesHtml(stats, index, { quiz });
+      const quiz = { options: window.recapQuizOptions(stats, () => 0), answer: 0 };
+      document.getElementById('content').innerHTML = window.recapRenderSlidesHtml(stats, index, { quiz });
     }, { stats: STATS, index });
-    const overflow = await page.evaluate(() => Array.from(document.querySelectorAll('.wrappedSlideBody'))
+    const overflow = await page.evaluate(() => Array.from(document.querySelectorAll('.recapSlideBody'))
       .filter((body) => body.scrollHeight > body.clientHeight + 1)
-      .map((body) => body.closest('.wrappedSlide').getAttribute('aria-label')));
+      .map((body) => body.closest('.recapSlide').getAttribute('aria-label')));
     expect(overflow).toEqual([]);
   }
 });
@@ -142,8 +142,8 @@ test('every slide fits its spot without overflowing the card', async ({ page }) 
 const SHELL = `
   <div class="flex column fill">
     <div><label>Year</label><div data-id="cbYear"><input type="text" readonly></div><button data-id="btnRecalculate">Recalculate</button></div>
-    <div data-id="wrappedContent" class="wrappedContent"></div>
-    <div data-id="lblFooter" class="wrappedFooter" aria-live="polite"></div>
+    <div data-id="recapContent" class="recapContent"></div>
+    <div data-id="lblFooter" class="recapFooter" aria-live="polite"></div>
     <div><button data-id="btnClose">Close</button></div>
   </div>`;
 
@@ -169,10 +169,10 @@ async function openDialog(page, { images = 'instant', reducedMotion = 'no-prefer
     w.localPromise = (p) => p;
     w.localListen = (el, name, fn) => el.addEventListener(name, fn);
     w.requestTimeout = (cb, ms) => setTimeout(() => { if (!w._cleanUpCalled) cb(); }, ms);
-    w.wrappedGetYearRange = async () => ({ firstYear: 2025, lastYear: 2026 });
-    w.wrappedIsYearAvailable = () => true;
-    w.wrappedDaysUntilAvailable = () => 0;
-    w.wrappedGetYearStats = async (year) => ({ ...stats, year });
+    w.recapGetYearRange = async () => ({ firstYear: 2025, lastYear: 2026 });
+    w.recapIsYearAvailable = () => true;
+    w.recapDaysUntilAvailable = () => 0;
+    w.recapGetYearStats = async (year) => ({ ...stats, year });
     w.imageCalls = [];
     w.pendingImages = [];
     w.resolveImages = (url) => { w.pendingImages.splice(0).forEach((resolve) => resolve(url)); };
@@ -181,16 +181,16 @@ async function openDialog(page, { images = 'instant', reducedMotion = 'no-prefer
         w.imageCalls.push(kind + ':' + ref);
         return images === 'instant' ? Promise.resolve(pixel) : new Promise((resolve) => w.pendingImages.push(resolve));
       };
-      w.wrappedArtistImage = lookup('artist');
-      w.wrappedTrackImage = lookup('track');
+      w.recapArtistImage = lookup('artist');
+      w.recapTrackImage = lookup('track');
     }
   }, { stats: STATS, images, pixel: PIXEL });
   await page.addScriptTag({ path: DIALOG_SCRIPT });
   await page.evaluate(() => /** @type {any} */ (window).init.call({}, {}));
-  await expect(page.locator('.wrappedCarousel')).toBeVisible();
+  await expect(page.locator('.recapCarousel')).toBeVisible();
 }
 
-const wideLabel = (page) => page.locator('.wrappedSlideWide').getAttribute('aria-label');
+const wideLabel = (page) => page.locator('.recapSlideWide').getAttribute('aria-label');
 
 test('init: names the Year box, shows the story, footer and status', async ({ page }) => {
   await openDialog(page);
@@ -202,7 +202,7 @@ test('init: names the Year box, shows the story, footer and status', async ({ pa
 
 test('init: the race waits 1 s, steps one month per 700 ms, then auto-advance moves on', async ({ page }) => {
   await openDialog(page);
-  const month = page.locator('.wrappedRaceMonth');
+  const month = page.locator('.recapRaceMonth');
   await expect(month).toHaveText('January');
   // January: the escaped "<img ...>" artist leads; by June Adele does.
   await expect(page.locator('[data-race-part="list"] li').first()).toHaveText('<img src=x onerror=alert(1)>: 30 plays');
@@ -230,11 +230,11 @@ test('init: Pause stops the race and the auto-advance; Play resumes', async ({ p
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused();
   await page.clock.runFor(30000);
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('February');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('February');
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.clock.runFor(700);
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('March');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('March');
 });
 
 test('init: previous/next buttons, dots and arrow keys move slides and announce them', async ({ page }) => {
@@ -245,14 +245,14 @@ test('init: previous/next buttons, dots and arrow keys move slides and announce 
   await expect(page.getByRole('status')).toHaveText('Slide 2 of 6: Your top artist');
   await page.getByRole('button', { name: 'Previous' }).click();
   await page.getByRole('button', { name: 'Previous' }).click();
-  expect(await wideLabel(page)).toBe('6 of 6: Your Wrapped poster');
-  await expect(page.getByRole('button', { name: 'Slide 6 of 6: Your Wrapped poster' })).toHaveAttribute('aria-current', 'true');
+  expect(await wideLabel(page)).toBe('6 of 6: Your Music Recap poster');
+  await expect(page.getByRole('button', { name: 'Slide 6 of 6: Your Music Recap poster' })).toHaveAttribute('aria-current', 'true');
 
   await page.getByRole('region', { name: 'Your 2026 story' }).focus();
   await page.keyboard.press('ArrowRight');
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
   await page.keyboard.press('ArrowLeft');
-  expect(await wideLabel(page)).toBe('6 of 6: Your Wrapped poster');
+  expect(await wideLabel(page)).toBe('6 of 6: Your Music Recap poster');
 
   await page.getByRole('button', { name: 'Slide 3 of 6: Minutes listened' }).click();
   expect(await wideLabel(page)).toBe('3 of 6: Minutes listened');
@@ -264,17 +264,17 @@ test('init: the quiz holds the slideshow until answered, then reveals the #1 son
   await page.getByRole('button', { name: 'Slide 4 of 6: Top-song quiz' }).click();
   await page.clock.runFor(30000);
   expect(await wideLabel(page)).toBe('4 of 6: Top-song quiz');
-  const options = page.locator('.wrappedQuizOption');
+  const options = page.locator('.recapQuizOption');
   await expect(options).toHaveCount(4);
   await expect(options.filter({ hasText: 'Hello — Adele' })).toHaveCount(1);
   const wrong = options.filter({ hasNotText: 'Hello — Adele' }).first();
   const wrongText = String(await wrong.textContent());
   await wrong.click();
-  await expect(page.locator('.wrappedQuizResult')).toHaveText('Not quite. Your #1 song was Hello by Adele, with 96 plays.');
+  await expect(page.locator('.recapQuizResult')).toHaveText('Not quite. Your #1 song was Hello by Adele, with 96 plays.');
   await expect(page.getByRole('status')).toHaveText('Not quite. Your #1 song was Hello by Adele, with 96 plays.');
-  await expect(page.locator('.wrappedQuizRight')).toContainText('Hello — Adele');
-  await expect(page.locator('.wrappedQuizWrong')).toContainText(wrongText);
-  await expect(page.locator('.wrappedQuizWrong')).toBeFocused();
+  await expect(page.locator('.recapQuizRight')).toContainText('Hello — Adele');
+  await expect(page.locator('.recapQuizWrong')).toContainText(wrongText);
+  await expect(page.locator('.recapQuizWrong')).toBeFocused();
   await page.clock.runFor(8000);
   expect(await wideLabel(page)).toBe('5 of 6: Your top songs');
 });
@@ -283,42 +283,42 @@ test('init: the slideshow ends on the last slide; Play there starts again from t
   await openDialog(page);
   await page.getByRole('button', { name: 'Slide 5 of 6: Your top songs' }).click();
   await page.clock.runFor(8000);
-  expect(await wideLabel(page)).toBe('6 of 6: Your Wrapped poster');
+  expect(await wideLabel(page)).toBe('6 of 6: Your Music Recap poster');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.clock.runFor(60000);
-  expect(await wideLabel(page)).toBe('6 of 6: Your Wrapped poster');
+  expect(await wideLabel(page)).toBe('6 of 6: Your Music Recap poster');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('January');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('January');
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 });
 
 test('init: reduced motion shows the final race month with Replay, and nothing moves on its own', async ({ page }) => {
   await openDialog(page, { reducedMotion: 'reduce' });
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('December');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.clock.runFor(60000);
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('December');
   await page.getByRole('button', { name: 'Replay' }).click();
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('January');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('January');
   await page.clock.runFor(1000 + 700 * 11);
-  await expect(page.locator('.wrappedRaceMonth')).toHaveText('December');
+  await expect(page.locator('.recapRaceMonth')).toHaveText('December');
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
 });
 
 test('init: pictures fill in after the first render', async ({ page }) => {
   await openDialog(page);
-  const pic = page.locator('.wrappedSlideWide .wrappedPic');
+  const pic = page.locator('.recapSlideWide .recapPic');
   await expect(pic.locator('img')).toHaveAttribute('alt', '');
-  await expect(pic.locator('.wrappedPicInitial')).toHaveCount(1);
+  await expect(pic.locator('.recapPicInitial')).toHaveCount(1);
   const calls = await page.evaluate(() => /** @type {any} */ (window).imageCalls);
   expect(calls).toEqual(expect.arrayContaining(['artist:Adele', 'artist:Muse', 'track:11']));
 });
 
 test('init: an image that arrives after the year changed is ignored', async ({ page }) => {
   await openDialog(page, { images: 'manual' });
-  await expect(page.locator('.wrappedSlideWide .wrappedPicInitial')).toBeVisible();
+  await expect(page.locator('.recapSlideWide .recapPicInitial')).toBeVisible();
   const pending2026 = await page.evaluate(() => /** @type {any} */ (window).pendingImages.length);
   expect(pending2026).toBeGreaterThan(0);
   // Switch to 2025 while the 2026 lookups are still pending; 2025 queues its own lookups after them.
@@ -334,14 +334,14 @@ test('init: an image that arrives after the year changed is ignored', async ({ p
     w.pendingImages.splice(0, n).forEach((resolve) => resolve('data:image/png;base64,stale'));
   }, pending2026);
   await page.clock.runFor(10);
-  await expect(page.locator('.wrappedSlideWide img')).toHaveCount(0);
+  await expect(page.locator('.recapSlideWide img')).toHaveCount(0);
   // The 2025 answers do fill in.
   await page.evaluate((pixel) => /** @type {any} */ (window).resolveImages(pixel), PIXEL);
-  await expect(page.locator('.wrappedSlideWide img')).toHaveCount(1);
+  await expect(page.locator('.recapSlideWide img')).toHaveCount(1);
 });
 
 test('init: works without the picture helper', async ({ page }) => {
   await openDialog(page, { images: 'none' });
-  await expect(page.locator('.wrappedSlideWide .wrappedPicInitial')).toBeVisible();
-  await expect(page.locator('.wrappedSlideWide img')).toHaveCount(0);
+  await expect(page.locator('.recapSlideWide .recapPicInitial')).toBeVisible();
+  await expect(page.locator('.recapSlideWide img')).toHaveCount(0);
 });

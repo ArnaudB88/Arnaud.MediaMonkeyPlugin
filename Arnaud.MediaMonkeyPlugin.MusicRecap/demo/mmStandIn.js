@@ -1,4 +1,4 @@
-// Wrapped demo: a stand-in for exactly the MediaMonkey globals that dialogs/dlgWrapped.js and the helpers use,
+// Music Recap demo: a stand-in for exactly the MediaMonkey globals that dialogs/dlgRecap.js and the helpers use,
 // so demo/index.html runs the REAL addon scripts in any Chromium browser (file://, no server, no MediaMonkey).
 // Never packaged (build.ps1 lists the items it ships).
 //

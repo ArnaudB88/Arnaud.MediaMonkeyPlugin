@@ -1,20 +1,20 @@
-// Wrapped: one menu action under Reports that opens the year-in-review dialog.
+// Music Recap: one menu action under Reports that opens the year-in-review dialog.
 // Same pattern as MediaMonkey's own Statistics addon (samples/statistics/actions_add.js).
 
-actions.arnaudWrapped = {
-    title: _('Wrapped') + '...',
+actions.arnaudMusicRecap = {
+    title: _('Music Recap') + '...',
     icon: 'year',
     execute: function () {
-        uitools.openDialog('dlgWrapped', {
+        uitools.openDialog('dlgRecap', {
             show: true,
             modal: true,
-            title: _('Wrapped')
+            title: _('Music Recap')
         });
     }
 };
 
 window._menuItems.reports.action.submenu.push({
-    action: actions.arnaudWrapped,
+    action: actions.arnaudMusicRecap,
     order: 20,
     grouporder: 10
 });

@@ -8,12 +8,12 @@
 	<Content Include="demo\demoData.js" />
 	<Content Include="demo\index.html" />
 	<Content Include="demo\mmStandIn.js" />
-	<Content Include="dialogs\dlgWrapped.html" />
-	<Content Include="dialogs\dlgWrapped.js" />
-	<Content Include="helpers\wrappedCache.js" />
-	<Content Include="helpers\wrappedData.js" />
-	<Content Include="helpers\wrappedImages.js" />
-	<Content Include="helpers\wrappedStats.js" />
+	<Content Include="dialogs\dlgRecap.html" />
+	<Content Include="dialogs\dlgRecap.js" />
+	<Content Include="helpers\recapCache.js" />
+	<Content Include="helpers\recapData.js" />
+	<Content Include="helpers\recapImages.js" />
+	<Content Include="helpers\recapStats.js" />
 	<Content Include="info.json" />
 	<Content Include="uninstall.js" />
   </ItemGroup>

@@ -3,7 +3,7 @@
     <File Path=".gitignore" />
     <File Path="AGENTS.md" />
     <File Path="build.ps1" />
-    <File Path="docs/wrapped-plan.md" />
+    <File Path="docs/recap-plan.md" />
     <File Path="README.md" />
   </Folder>
   <Project Path="Arnaud.MediaMonkeyPlugin.GeniusLyrics\Arnaud.MediaMonkeyPlugin.GeniusLyrics.esproj">
@@ -14,7 +14,7 @@
     <Build />
     <Deploy />
   </Project>
-  <Project Path="Arnaud.MediaMonkeyPlugin.Wrapped\Arnaud.MediaMonkeyPlugin.Wrapped.esproj">
+  <Project Path="Arnaud.MediaMonkeyPlugin.MusicRecap\Arnaud.MediaMonkeyPlugin.MusicRecap.esproj">
     <Build />
     <Deploy />
   </Project>

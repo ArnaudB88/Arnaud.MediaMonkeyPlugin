@@ -1,34 +1,34 @@
 'use strict';
 
-// The stand-alone demo page (Arnaud.MediaMonkeyPlugin.Wrapped/demo): its copy of the dialog's styles and shell,
+// The stand-alone demo page (Arnaud.MediaMonkeyPlugin.MusicRecap/demo): its copy of the dialog's styles and shell,
 // its script order, and the generated play history behind the fake database (demoData.js, DOM-free).
 // The browser tests against the page are in e2e/demo.spec.js.
 
 const fs = require('fs');
 const path = require('path');
-const { loadWrapped, WRAPPED_DIR } = require('./wrappedLoader');
+const { loadRecap, RECAP_DIR } = require('./recapLoader');
 
-const readAddonFile = (file) => fs.readFileSync(path.join(WRAPPED_DIR, file), 'utf8');
-const dialogHtml = readAddonFile('dialogs/dlgWrapped.html');
+const readAddonFile = (file) => fs.readFileSync(path.join(RECAP_DIR, file), 'utf8');
+const dialogHtml = readAddonFile('dialogs/dlgRecap.html');
 const demoHtml = readAddonFile('demo/index.html');
 
 // Line by line without indentation and blank lines, so only real differences count.
 const normalizeCss = (css) => css.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
 describe('demo/index.html', () => {
-  test("its copy of the dialog's <style> block is identical to dialogs/dlgWrapped.html", () => {
+  test("its copy of the dialog's <style> block is identical to dialogs/dlgRecap.html", () => {
     const dialogCss = /<style[^>]*>([\s\S]*?)<\/style>/.exec(dialogHtml)[1];
-    const demoCss = /<style id="wrappedDialogStyle">([\s\S]*?)<\/style>/.exec(demoHtml);
+    const demoCss = /<style id="recapDialogStyle">([\s\S]*?)<\/style>/.exec(demoHtml);
     expect(demoCss).not.toBeNull();
-    // When this fails: copy the content of the <style> block of dialogs/dlgWrapped.html into
-    // <style id="wrappedDialogStyle"> of demo/index.html (the demo runs from file:// and cannot read the dialog file).
+    // When this fails: copy the content of the <style> block of dialogs/dlgRecap.html into
+    // <style id="recapDialogStyle"> of demo/index.html (the demo runs from file:// and cannot read the dialog file).
     expect(normalizeCss(demoCss[1])).toEqual(normalizeCss(dialogCss));
   });
 
   test('keeps the data-ids and controls of the dialog shell', () => {
     const controls = (html) => Array.from(html.matchAll(/data-id="(\w+)"(?: data-control-class="(\w+)")?/g)).map((m) => [m[1], m[2] || '']);
     expect(controls(demoHtml)).toEqual(controls(dialogHtml));
-    expect(controls(demoHtml).map((c) => c[0])).toEqual(['cbYear', 'btnRecalculate', 'wrappedContent', 'lblFooter', 'btnClose']);
+    expect(controls(demoHtml).map((c) => c[0])).toEqual(['cbYear', 'btnRecalculate', 'recapContent', 'lblFooter', 'btnClose']);
   });
 
   test('loads the stand-in, then the real helpers and dialog script in MediaMonkey order', () => {
@@ -36,22 +36,22 @@ describe('demo/index.html', () => {
     expect(scripts).toEqual([
       'demoData.js',
       'mmStandIn.js',
-      '../helpers/wrappedStats.js',
-      '../helpers/wrappedData.js',
-      '../helpers/wrappedCache.js',
-      '../helpers/wrappedImages.js',
-      '../dialogs/dlgWrapped.js',
+      '../helpers/recapStats.js',
+      '../helpers/recapData.js',
+      '../helpers/recapCache.js',
+      '../helpers/recapImages.js',
+      '../dialogs/dlgRecap.js',
     ]);
   });
 });
 
 describe('demo/demoData.js', () => {
   const today = new Date(2026, 11, 3);
-  const load = () => loadWrapped(['demo/demoData.js', 'helpers/wrappedStats.js', 'helpers/wrappedData.js']);
+  const load = () => loadRecap(['demo/demoData.js', 'helpers/recapStats.js', 'helpers/recapData.js']);
 
   // All rows of the helper's own year query, answered by the fake database.
   function yearRows(ctx, db, year) {
-    return ctx.wrappedReadRows(ctx.demoRunQuery(db, ctx.wrappedBuildYearQuery(year)));
+    return ctx.recapReadRows(ctx.demoRunQuery(db, ctx.recapBuildYearQuery(year)));
   }
 
   test('is deterministic: the same options give the same plays', () => {
@@ -65,7 +65,7 @@ describe('demo/demoData.js', () => {
   test('the year SELECT honours the PlayDate bounds and leaves out podcasts, audiobooks and videos', () => {
     const ctx = load();
     const db = ctx.demoBuildDatabase({ size: 'full', today });
-    const bounds = ctx.wrappedYearBoundsOle(2026);
+    const bounds = ctx.recapYearBoundsOle(2026);
     const rows = yearRows(ctx, db, 2026);
     expect(rows.length).toBeGreaterThan(1000);
     expect(rows.every((r) => r.playDate >= bounds.start && r.playDate < bounds.end)).toBe(true);
@@ -80,14 +80,14 @@ describe('demo/demoData.js', () => {
   test('has no plays after "today", a gap year, multi-artist values and compilations', () => {
     const ctx = load();
     const db = ctx.demoBuildDatabase({ size: 'full', today });
-    const range = ctx.demoRunQuery(db, ctx.WRAPPED_YEARS_QUERY);
-    expect(ctx.wrappedOleToDate(range.fieldByName('FirstPlay')).getUTCFullYear()).toBe(2022);
-    expect(ctx.wrappedOleToDayKey(range.fieldByName('LastPlay'))).toBe('2026-12-03');
+    const range = ctx.demoRunQuery(db, ctx.RECAP_YEARS_QUERY);
+    expect(ctx.recapOleToDate(range.fieldByName('FirstPlay')).getUTCFullYear()).toBe(2022);
+    expect(ctx.recapOleToDayKey(range.fieldByName('LastPlay'))).toBe('2026-12-03');
     expect(yearRows(ctx, db, 2023)).toEqual([]);
     const rows = yearRows(ctx, db, 2026);
     expect(rows.some((r) => r.artist.includes(';'))).toBe(true);
     expect(rows.some((r) => r.albumArtist === 'Various Artists')).toBe(true);
-    const stats = ctx.computeWrappedStats(rows, 2026, today);
+    const stats = ctx.computeRecapStats(rows, 2026, today);
     expect(stats.race.artists).toHaveLength(6);
     expect(stats.quizTracks).toHaveLength(10);
     expect(stats.topArtists.map((a) => a.name)).not.toContain('The Long Commute Podcast');
@@ -96,11 +96,11 @@ describe('demo/demoData.js', () => {
   test('small and empty data sizes', () => {
     const ctx = load();
     const small = ctx.demoBuildDatabase({ size: 'small', today });
-    const stats = ctx.computeWrappedStats(yearRows(ctx, small, 2026), 2026, today);
+    const stats = ctx.computeRecapStats(yearRows(ctx, small, 2026), 2026, today);
     expect(stats.totals.tracks).toBe(3);
     expect(stats.quizTracks).toHaveLength(3);
     const empty = ctx.demoBuildDatabase({ size: 'empty', today });
-    const range = ctx.demoRunQuery(empty, ctx.WRAPPED_YEARS_QUERY);
+    const range = ctx.demoRunQuery(empty, ctx.RECAP_YEARS_QUERY);
     expect(range.eof).toBe(false);
     expect(range.fieldByName('FirstPlay')).toBeNull();
   });

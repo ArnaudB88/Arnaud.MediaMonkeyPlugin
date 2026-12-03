@@ -1,12 +1,12 @@
 'use strict';
 
-// Guard test: the Wrapped addon must stay read-only towards MediaMonkey and its database,
+// Guard test: the Music Recap addon must stay read-only towards MediaMonkey and its database,
 // and may only extend MediaMonkey through actions_add.js (one menu action).
 // It scans every text file of the addon, so a later edit cannot slip in a write.
 
 const fs = require('fs');
 const path = require('path');
-const { WRAPPED_DIR } = require('./wrappedLoader');
+const { RECAP_DIR } = require('./recapLoader');
 
 const SCANNED_EXTENSIONS = new Set(['.js', '.html', '.htm', '.json', '.css', '.less']);
 
@@ -50,8 +50,8 @@ function listAddonFiles(dir) {
   });
 }
 
-const addonFiles = listAddonFiles(WRAPPED_DIR);
-const relative = (f) => path.relative(WRAPPED_DIR, f).replace(/\\/g, '/');
+const addonFiles = listAddonFiles(RECAP_DIR);
+const relative = (f) => path.relative(RECAP_DIR, f).replace(/\\/g, '/');
 
 describe('read-only guard: the scanner itself', () => {
   test.each([
@@ -76,16 +76,16 @@ describe('read-only guard: the scanner itself', () => {
   });
 });
 
-describe('read-only guard: Wrapped addon files', () => {
+describe('read-only guard: Music Recap addon files', () => {
   test('the addon folder contains the expected files (guard is not vacuous)', () => {
     const names = addonFiles.map(relative);
     expect(names).toEqual(expect.arrayContaining([
       'info.json',
       'actions_add.js',
-      'helpers/wrappedStats.js',
-      'helpers/wrappedData.js',
-      'helpers/wrappedCache.js',
-      'dialogs/dlgWrapped.js',
+      'helpers/recapStats.js',
+      'helpers/recapData.js',
+      'helpers/recapCache.js',
+      'dialogs/dlgRecap.js',
     ]));
   });
 
