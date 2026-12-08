@@ -35,7 +35,8 @@ function recapCachedThumb(obj, size) {
         if (typeof path !== 'string')
             return '';
         path = path.trim();
-        return path === '-' ? '' : path;
+        // Only local pictures: a file URL, a drive or UNC path, or an inline image. Never a web or script URL.
+        return /^(file:|data:image\/|[a-z]:[\\/]|\\\\)/i.test(path) ? path : '';
     } catch (e) {
         return '';
     }

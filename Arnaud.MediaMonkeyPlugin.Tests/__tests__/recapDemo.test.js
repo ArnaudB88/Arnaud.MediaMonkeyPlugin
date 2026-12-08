@@ -49,9 +49,14 @@ describe('demo/demoData.js', () => {
   const today = new Date(2026, 11, 3);
   const load = () => loadRecap(['demo/demoData.js', 'helpers/recapStats.js', 'helpers/recapData.js']);
 
-  // All rows of the helper's own year query, answered by the fake database.
+  // One row per play of the year, from the helper's own songs and plays queries, answered by the fake database.
   function yearRows(ctx, db, year) {
-    return ctx.recapReadRows(ctx.demoRunQuery(db, ctx.recapBuildYearQuery(year)));
+    const songs = ctx.recapReadSongs(ctx.demoRunQuery(db, ctx.recapBuildSongsQuery(year)));
+    const qr = ctx.demoRunQuery(db, ctx.recapBuildPlaysQuery(year));
+    const rows = [];
+    for (; !qr.eof; qr.next())
+      rows.push({ ...songs.get(qr.fieldByName('IDSong')), playDate: qr.fieldByName('PlayDate') });
+    return rows;
   }
 
   test('is deterministic: the same options give the same plays', () => {

@@ -63,6 +63,17 @@ describe('recapArtistImage', () => {
     await expect(ctx.recapArtistImage('Queen', 200)).resolves.toBe('');
   });
 
+  test.each([
+    ['file:///C:/thumbs/a.jpg', true], ['C:\\thumbs\\a.jpg', true], ['d:/thumbs/a.jpg', true],
+    ['\\\\server\\share\\a.jpg', true], ['data:image/png;base64,AAAA', true],
+    ['https://tracker.example/a.png', false], ['http://x/a.jpg', false], ['javascript:alert(1)', false],
+    ['data:text/html,<script>alert(1)</script>', false], ['thumbs/a.jpg', false],
+  ])('only uses local pictures: %p -> %p', async (path, used) => {
+    const artist = fakeObject({ name: 'Queen' }, path);
+    const ctx = load(fakeApp({ 'artist:Queen': artist }));
+    await expect(ctx.recapArtistImage('Queen', 200)).resolves.toBe(used ? path : '');
+  });
+
   test('returns an empty string when getCachedThumb throws', async () => {
     const artist = fakeObject({ name: 'Queen' }, () => { throw new Error('boom'); });
     const ctx = load(fakeApp({ 'artist:Queen': artist }));

@@ -440,6 +440,26 @@ describe('story slides', () => {
     expect(ctx.recapRenderSlideHtml(stats, 0, true, {})).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 
+  // Song tags are attacker-controlled (anyone can write HTML into an MP3 tag). Every string of the stats,
+  // and every picture URL, goes through every renderer: a renderer that forgets recapEscapeHtml fails here.
+  test('every string field is escaped in every renderer', () => {
+    const evil = '"\'><img src=x onerror=alert(1)>';
+    const deep = (v) => (typeof v === 'string' ? evil : Array.isArray(v) ? v.map(deep)
+      : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
+    const stats = { ...deep(sampleStats()), year: 2026 };
+    const images = {};
+    ctx.recapPictureRequests(stats).forEach((r) => { images[r.key] = evil; });
+    const view = { raceMonth: 11, playing: true, images, quiz: { options: ctx.recapQuizOptions(stats, seeded(1)), answer: 0 } };
+    const html = [ctx.recapRenderPageHtml(stats, 0, view), ctx.recapRenderStatsHtml(stats)];
+    for (let i = 0; i < 6; i++)
+      html.push(ctx.recapRenderSlideHtml(stats, i, true, view), ctx.recapRenderSlideHtml(stats, i, false, view));
+    html.forEach((h) => {
+      expect(h).not.toContain('<img src=x');
+      expect(h).not.toMatch(/"'>/);
+    });
+    expect(html.join('')).toContain('&quot;&#39;&gt;&lt;img src=x onerror=alert(1)&gt;');
+  });
+
   test('missing data does not break any slide', () => {
     const bare = { year: 2026, totals: { plays: 1 } };
     for (let i = 0; i < 6; i++) {

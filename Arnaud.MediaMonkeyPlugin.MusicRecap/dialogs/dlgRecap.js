@@ -966,8 +966,9 @@ function init(params) {
         var month = track.querySelector('[data-race-part="month"]');
         if (month)
             month.textContent = recapMonthName(state.raceMonth + 1);
+        // The screen-reader list is rewritten once the race stops (end or Pause), not on every 700 ms step.
         var list = track.querySelector('[data-race-part="list"]');
-        if (list)
+        if (list && !state.raceRunning)
             list.innerHTML = recapRenderRaceListHtml(state.stats, state.raceMonth);
         var progress = track.querySelector('[data-race-part="progress"]');
         if (progress)
@@ -1014,18 +1015,16 @@ function init(params) {
             return;
         }
         state.pending[key] = true;
-        var requestId = state.requestId;
-        var pending = state.pending;
-        var images = state.images;
         var work = Promise.resolve().then(function () {
             return lookup(kind === 'track' ? Number(ref) : String(ref), RECAP_PICTURE_SIZE);
         });
+        // Pictures are kept for the whole session (keys do not depend on the year); applyPicture only
+        // fills what is on screen now, so an answer that arrives after a year change is still safe.
         var done = function (url) {
-            delete pending[key];
-            // Ignore answers for another year (or a recalculation) and answers after the dialog closed.
-            if (window._cleanUpCalled || requestId !== state.requestId || images !== state.images)
+            delete state.pending[key];
+            if (window._cleanUpCalled)
                 return;
-            images[key] = (typeof url === 'string') ? url : '';
+            state.images[key] = (typeof url === 'string') ? url : '';
             applyPicture(key);
         };
         window.localPromise(work).then(done, function () { done(''); });
@@ -1070,6 +1069,7 @@ function init(params) {
         if (!state.playing) {
             stopTimers();
             state.raceRunning = false;
+            updateRaceFrame(); // brings the screen-reader list to the paused month
         } else if (state.current === RECAP_SLIDE_COUNT - 1) {
             goTo(0, false); // Play at the end starts the story again from the race
         } else if (state.current === RECAP_SLIDE_RACE && state.raceMonth < 11 && !reducedMotion) {
@@ -1094,8 +1094,6 @@ function init(params) {
     function showStats(stats) {
         stopTimers();
         state.stats = stats;
-        state.images = {};
-        state.pending = {};
         state.quiz = { options: recapQuizOptions(stats, Math.random), answer: -1 };
         state.playing = !reducedMotion; // every year (re)opens its story from the start: the race runs again
         setSlide(0);
@@ -1175,7 +1173,8 @@ function init(params) {
     }
 
     // Shows the stats of one year; force = true recalculates from the database.
-    function showYear(year, force) {
+    // started: a promise for this year's stats that is already running (the first year, see below).
+    function showYear(year, force, started) {
         var requestId = ++state.requestId;
         var requestNow = recapNow();
         state.year = year;
@@ -1193,7 +1192,7 @@ function init(params) {
         UI.recapContent.innerHTML = recapRenderLoadingHtml(year);
         announce(recapLoadingText(year));
 
-        var work = Promise.resolve().then(function () {
+        var work = started || Promise.resolve().then(function () {
             return recapGetYearStats(year, { force: !!force, now: requestNow });
         });
         window.localPromise(work).then(function (stats) {
@@ -1225,6 +1224,14 @@ function init(params) {
     var rangeWork = Promise.resolve().then(function () {
         return recapGetYearRange();
     });
+    // The current year opens first: load its stats together with the year range instead of after it.
+    var openNow = recapNow();
+    var openYear = openNow.getFullYear();
+    var openWork = recapIsYearAvailable(openYear, openNow) ? Promise.resolve().then(function () {
+        return recapGetYearStats(openYear, { now: openNow });
+    }) : null;
+    if (openWork)
+        openWork.catch(function () { }); // showYear reports a failure; without any play history it is not used
     window.localPromise(rangeWork).then(function (range) {
         if (window._cleanUpCalled)
             return;
@@ -1245,7 +1252,7 @@ function init(params) {
         UI.cbYear.controlClass.focusedIndex = options.years.indexOf(options.selected);
         nameYearInput();
 
-        showYear(options.selected, false);
+        showYear(options.selected, false, options.selected === openYear ? openWork : null);
 
         // Attached after the initial selection, so setting focusedIndex above cannot trigger a second load.
         window.localListen(UI.cbYear, 'change', function () {

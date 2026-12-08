@@ -27,12 +27,15 @@ Open it with **Reports > Music Recap...** and pick a year.
   Uninstalling the addon removes that folder.
 
 ## How it works
-- **One query per year:** `Played` joined with `Songs`, filtered on the year's `PlayDate` range and on music
-  track types only (`TrackType` 0 music, 3 classical, 4 music video: podcasts, audiobooks and videos are left out).
-  All aggregation happens in JavaScript (`helpers/recapStats.js`).
+- **Two queries per year,** both filtered on the year's `PlayDate` range and on music track types only (`TrackType`
+  0 music, 3 classical, 4 music video: podcasts, audiobooks and videos are left out): the songs played (read once
+  each), then the plays (`IDSong`, `PlayDate`). Every value read is a call into MediaMonkey's native side, so song
+  fields are not repeated per play. The plays stream into the aggregation (`helpers/recapStats.js`) without being
+  held in memory.
 - **Cache** (`helpers/recapCache.js`): a year calculated after it ended is read from the cache with no database
-  call; the current year is recalculated at most once a day, or when you click **Recalculate**. A new
-  `RECAP_SCHEMA_VERSION` invalidates old caches.
+  call; the current year is recalculated at most once a day, or when you click **Recalculate**. An empty current
+  year is not cached, so its first play shows up right away. A cached file without the expected stats shape, or a
+  new `RECAP_SCHEMA_VERSION`, is recalculated.
 - **Data facts** (from the MediaMonkey 5 addon specs):
   - `Played` has one row per play; `PlayDate` is an OLE date (days since 1899-12-30, the fraction is the time of
     day) in local wall-clock time, the way MediaMonkey's own play-history graph reads it.

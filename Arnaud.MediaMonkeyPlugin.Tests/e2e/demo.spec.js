@@ -183,6 +183,25 @@ for (const skin of ['light', 'dark']) {
       expect(await db(page)).toEqual({ rangeQueries: 1, yearQueries: 3 });
     });
 
+    test('pictures are looked up once per session: back on a year, MediaMonkey is not asked again', async ({ page }) => {
+      await openDemo(page, { skin });
+      await picturesLoaded(page);
+      await page.evaluate(() => {
+        const real = window.app.getObject;
+        window.demoLookups = 0;
+        window.app.getObject = function () { window.demoLookups++; return real.apply(this, arguments); };
+      });
+      await yearBox(page).selectOption('2025');
+      await expect(page.getByRole('heading', { level: 2, name: 'Your 2025 in music' })).toBeVisible();
+      await picturesLoaded(page);
+      const afterOtherYear = await page.evaluate(() => window.demoLookups);
+      await yearBox(page).selectOption('2026');
+      await expect(page.getByRole('heading', { level: 2, name: 'Your 2026 in music' })).toBeVisible();
+      await picturesLoaded(page);
+      await expect(page.locator('.recapSlide img').first()).toBeVisible();
+      expect(await page.evaluate(() => window.demoLookups)).toBe(afterOtherYear);
+    });
+
     test('changing year starts the story again: the race runs from January, even after Pause', async ({ page }) => {
       await openDemo(page, { skin });
       const month = page.locator('.recapRaceMonth');
@@ -204,7 +223,8 @@ for (const skin of ['light', 'dark']) {
       await yearBox(page).selectOption('2025');
       await yearBox(page).selectOption('2026');
       await expect(footer(page)).toHaveText(/from cache$/);
-      expect(await db(page)).toEqual({ rangeQueries: 1, yearQueries: 2 });
+      // 2025 was left before it finished: its reading still completes in the background, so wait for it.
+      await expect.poll(() => db(page)).toEqual({ rangeQueries: 1, yearQueries: 2 });
       await page.getByRole('button', { name: 'Recalculate' }).click();
       await expect(footer(page)).toHaveText(/plays read in \d+ ms$/);
       await expect(page.getByRole('button', { name: 'Recalculate' })).toBeEnabled();

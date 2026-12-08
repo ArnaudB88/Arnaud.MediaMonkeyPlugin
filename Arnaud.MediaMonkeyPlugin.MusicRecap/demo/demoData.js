@@ -2,14 +2,14 @@
 // Every artist, album and song name here is made up. Never packaged (build.ps1 lists the items it ships).
 //
 // DOM-free on purpose, so Jest can load it in a vm (see __tests__/recapDemo.test.js).
-// Read-only like the addon: demoRunQuery only answers the two SELECTs the helpers send (helpers/recapData.js)
+// Read-only like the addon: demoRunQuery only answers the SELECTs the helpers send (helpers/recapData.js: range, songs, plays)
 // and honours the PlayDate bounds and the TrackType list it parses from the SQL text.
 //
 // Shape of the fake database (window.demoDb):
 //   songs:  [{ ID, SongTitle, Artist, Album, AlbumArtist, IDAlbum, Genre, SongLength, Year, DateAdded, TrackType }]
 //   played: [{ IDSong, PlayDate }]                 PlayDate / DateAdded: OLE dates holding naive wall-clock time
 //   albums: [{ id, name, albumArtist, picture }]   artists: [{ name, picture }]
-//   log: every SQL text received; rangeQueries / yearQueries: how many of each SELECT were answered.
+//   log: every SQL text received; rangeQueries / yearQueries: how many range and plays SELECTs were answered.
 
 var DEMO_OLE_EPOCH_MS = Date.UTC(1899, 11, 30);
 var DEMO_DAY_MS = 86400000;
@@ -396,8 +396,11 @@ function demoRunQuery(db, sql) {
         return demoQueryResults([{ FirstPlay: first, LastPlay: last }]); // like SQL: one row, NULLs when empty
     }
 
-    if (/FROM\s+Played\s+JOIN\s+Songs/i.test(text)) {
-        db.yearQueries++;
+    // A year: the songs played (FROM Songs ... IN (SELECT ... FROM Played ...)) or the plays (FROM Played JOIN Songs).
+    var songsQuery = /FROM\s+Songs\s+WHERE/i.test(text);
+    if (songsQuery || /FROM\s+Played\s+JOIN\s+Songs/i.test(text)) {
+        if (!songsQuery)
+            db.yearQueries++;
         var low = /Played\.PlayDate\s*>=\s*(-?[\d.]+)/i.exec(text);
         var high = /Played\.PlayDate\s*<\s*(-?[\d.]+)/i.exec(text);
         var types = /TrackType\s+IN\s*\(([^)]*)\)/i.exec(text);
@@ -405,17 +408,19 @@ function demoRunQuery(db, sql) {
         var to = high ? Number(high[1]) : Infinity;
         var allowed = types ? types[1].split(',').map(function (t) { return Number(t.trim()); }) : null;
         var rows = [];
+        var seen = {};
         db.played.forEach(function (p) {
             if (p.PlayDate < from || p.PlayDate >= to)
                 return;
             var s = db.songsById[p.IDSong];
             if (!s || (allowed && allowed.indexOf(s.TrackType) < 0))
                 return;
-            rows.push({
-                IDSong: s.ID, PlayDate: p.PlayDate, SongTitle: s.SongTitle, Artist: s.Artist, Album: s.Album,
-                AlbumArtist: s.AlbumArtist, IDAlbum: s.IDAlbum, Genre: s.Genre, SongLength: s.SongLength,
-                Year: s.Year, DateAdded: s.DateAdded
-            });
+            if (!songsQuery)
+                rows.push({ IDSong: s.ID, PlayDate: p.PlayDate });
+            else if (!seen[s.ID]) {
+                seen[s.ID] = true;
+                rows.push(s); // the song row: ID, SongTitle, Artist, ...
+            }
         });
         return demoQueryResults(rows);
     }
