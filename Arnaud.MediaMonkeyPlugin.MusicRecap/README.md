@@ -76,6 +76,7 @@ address, for example `index.html?today=2026-12-03&data=full&skin=dark`. The demo
 ## Development
 - Tests live in `Arnaud.MediaMonkeyPlugin.Tests` (Jest unit tests and Playwright browser tests in Edge);
   see the repository's `AGENTS.md` for setup, rules and test commands.
+- Researched ideas for later live in `docs/ideas/` (not packaged), for example `listening-age.md`.
 - Reference: the official MediaMonkey 5 addon spec bundle
   (https://www.mediamonkey.com/develop/MMaddonsSpecs.zip, linked from
   https://www.mediamonkey.com/dev/ai-addon-generator). It is not in the repository (Ventis licence);
