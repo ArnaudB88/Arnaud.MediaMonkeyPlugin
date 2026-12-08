@@ -72,8 +72,25 @@ describe('recapBuildYearQuery', () => {
 });
 
 describe('RECAP_YEARS_QUERY', () => {
-  test('selects the first and last play date', () => {
-    expect(load().RECAP_YEARS_QUERY).toBe('SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played');
+  test('selects the first and last valid play date', () => {
+    expect(load().RECAP_YEARS_QUERY).toBe(
+      'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate > 0');
+  });
+
+  // Issue #4: one Played row with PlayDate -1.958 (in a 176k history) made MIN() negative,
+  // the range was rejected and the dialog said "No plays recorded yet". Runs the real SQL in SQLite.
+  test('ignores invalid play dates (<= 0) when run on SQLite', async () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec('CREATE TABLE Played (IDPlayed INTEGER PRIMARY KEY AUTOINCREMENT, IDSong INTEGER, PlayDate REAL, UTCOffset REAL)');
+    const insert = db.prepare('INSERT INTO Played (IDSong, PlayDate) VALUES (?, ?)');
+    [-1.958333333333333, 0, null, ole(2021, 11, 13) + 0.4, ole(2026, 12, 3) + 0.8].forEach((d, i) => insert.run(i + 1, d));
+
+    const ctx = load();
+    const [row] = db.prepare(ctx.RECAP_YEARS_QUERY).all();
+    const app = fakeApp([[row]]);
+    expect(await load({ app }).recapLoadYearRange()).toEqual({ firstYear: 2021, lastYear: 2026 });
+    db.close();
   });
 });
 

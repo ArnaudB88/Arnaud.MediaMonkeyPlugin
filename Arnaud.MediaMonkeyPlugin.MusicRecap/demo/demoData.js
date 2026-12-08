@@ -335,7 +335,8 @@ function demoBuildYearPlays(library, year, lastDay, options) {
 function demoBuildDatabase(options) {
     var opts = options || {};
     var size = DEMO_SIZES.indexOf(opts.size) >= 0 ? opts.size : 'full';
-    var today = opts.today instanceof Date ? opts.today : new Date();
+    // Not `instanceof Date`: that is false for a Date from another realm (the tests load this file in a vm).
+    var today = opts.today ? new Date(opts.today) : new Date();
     var currentYear = today.getFullYear();
     var lastDay = Math.round(demoOle(currentYear, today.getMonth(), today.getDate()));
     var library = demoBuildLibrary(currentYear - 4, currentYear);
