@@ -36,6 +36,8 @@ Open it with **Reports > Music Recap...** and pick a year.
 - **Data facts** (from the MediaMonkey 5 addon specs):
   - `Played` has one row per play; `PlayDate` is an OLE date (days since 1899-12-30, the fraction is the time of
     day) in local wall-clock time, the way MediaMonkey's own play-history graph reads it.
+  - Some libraries hold broken play dates (zero, negative, a time without a date). The year picker ignores plays
+    before 1990 and ends at the current year, so one broken row cannot hide the history or add empty years.
   - There is no per-play duration, so minutes = `Songs.SongLength` (milliseconds) × plays.
   - Multi-value fields (`Artist`, `Genre`) use `; ` as separator; albums are grouped by `Songs.IDAlbum`, and a
     compilation without album artist shows as "Various Artists".

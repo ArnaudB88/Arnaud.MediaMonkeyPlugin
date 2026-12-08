@@ -2,9 +2,10 @@
 // read into plain row objects for computeRecapStats (helpers/recapStats.js).
 // Load order: recapStats.js, recapData.js, recapCache.js.
 
-// Some libraries hold broken Played rows with PlayDate <= 0 (e.g. -1.958); one of them would make
-// MIN() invalid and hide the whole history (issue #4), so they are left out.
-var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate > 0';
+// Some libraries hold broken Played rows (e.g. PlayDate -1.958, or 0.4: a time without a date). One of them
+// would hide the whole history (issue #4) or list every year from 1900, so plays before 1990 are left out:
+// no digital play history is that old. 32874 = OLE date of 1990-01-01.
+var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate >= 32874';
 
 // Songs.TrackType values that count as music: 0 music, 3 classical, 4 music video
 // (MediaMonkey's order: music, podcast, audiobook, classical, musicvideo, video, tv, videopodcast).

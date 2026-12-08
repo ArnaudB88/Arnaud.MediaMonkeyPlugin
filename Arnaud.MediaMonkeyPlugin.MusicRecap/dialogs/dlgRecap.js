@@ -139,12 +139,13 @@ function recapCompareNames(a, b) {
 // Years offered in the picker, newest first, and the one to select (the current year).
 // The current year is always listed once there is any play history: before December it shows the teaser.
 // range: { firstYear, lastYear } or null. Years are clamped to 1900..2999 (the range the query accepts).
+// The list ends at the current year: a play dated later (a wrong PC clock) would only add empty future years.
 function recapYearOptions(range, currentYear) {
     var none = { years: [], selected: null };
     if (!range)
         return none;
     var first = Math.max(1900, Math.floor(Number(range.firstYear)));
-    var last = Math.min(2999, Math.max(Math.floor(Number(range.lastYear)), currentYear));
+    var last = Math.min(2999, currentYear);
     if (!Number.isFinite(first) || !Number.isFinite(last) || first > last)
         return none;
     var years = [];

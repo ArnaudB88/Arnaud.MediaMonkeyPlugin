@@ -58,6 +58,11 @@ describe('recapYearOptions', () => {
     expect(ctx.recapYearOptions({ firstYear: 2024, lastYear: 2025 }, 2026)).toEqual({ years: [2026, 2025, 2024], selected: 2026 });
   });
 
+  test('ignores play dates in the future (a wrong PC clock): the list ends at the current year', () => {
+    expect(ctx.recapYearOptions({ firstYear: 2024, lastYear: 2099 }, 2026)).toEqual({ years: [2026, 2025, 2024], selected: 2026 });
+    expect(ctx.recapYearOptions({ firstYear: 2030, lastYear: 2031 }, 2026)).toEqual({ years: [], selected: null });
+  });
+
   test('no play history at all gives no years', () => {
     expect(ctx.recapYearOptions(null, 2026)).toEqual({ years: [], selected: null });
   });
