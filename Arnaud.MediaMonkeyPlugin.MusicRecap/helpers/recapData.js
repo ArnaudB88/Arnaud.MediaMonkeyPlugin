@@ -5,7 +5,8 @@
 // Some libraries hold broken Played rows (e.g. PlayDate -1.958, or 0.4: a time without a date). One of them
 // would hide the whole history (issue #4) or list every year from 1900, so plays before 1990 are left out:
 // no digital play history is that old. 32874 = OLE date of 1990-01-01.
-var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate >= 32874';
+var RECAP_FIRST_VALID_PLAY = 32874;
+var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate >= ' + RECAP_FIRST_VALID_PLAY;
 
 // Songs.TrackType values that count as music: 0 music, 3 classical, 4 music video
 // (MediaMonkey's order: music, podcast, audiobook, classical, musicvideo, video, tv, videopodcast).
@@ -39,7 +40,7 @@ function recapBuildEarlierQuery(year) {
     recapCheckYear(year);
     return 'SELECT DISTINCT Songs.Artist, Songs.IDAlbum FROM Songs ' +
         'WHERE Songs.TrackType IN (' + RECAP_MUSIC_TRACK_TYPES + ') ' +
-        'AND Songs.ID IN (SELECT Played.IDSong FROM Played WHERE Played.PlayDate >= 32874 AND Played.PlayDate < ' +
+        'AND Songs.ID IN (SELECT Played.IDSong FROM Played WHERE Played.PlayDate >= ' + RECAP_FIRST_VALID_PLAY + ' AND Played.PlayDate < ' +
         Number(recapYearBoundsOle(year).start) + ')';
 }
 

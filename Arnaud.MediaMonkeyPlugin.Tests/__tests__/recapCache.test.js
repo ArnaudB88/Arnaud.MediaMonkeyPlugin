@@ -61,7 +61,7 @@ function statsStubs() {
           year,
           computedAt: now.toISOString(),
           totals: { plays: ids.length },
-          topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0),
+          topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0), newcomers: null,
           meta: { rowCount: ids.length, queryMs: null },
           ids,
         }),
@@ -85,7 +85,7 @@ const SAME_DAY = new Date(2026, 11, 3, 0, 5).toISOString();
 const PREVIOUS_DAY = new Date(2026, 11, 2, 23, 55).toISOString();
 
 // The lists and monthly numbers every stats object has (recapIsValidStats checks them on a cached year).
-const SHAPE = { topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0) };
+const SHAPE = { topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0), newcomers: null };
 
 function entry(overrides = {}) {
   return { schemaVersion: 1, year: 2026, computedAt: SAME_DAY, totals: { plays: 3 }, ...structuredClone(SHAPE), meta: { rowCount: 3, queryMs: 12 }, ...overrides };
@@ -214,6 +214,7 @@ describe('recapIsValidStats', () => {
 
   test('accepts the stats shape of the year asked for', () => {
     expect(load().recapIsValidStats(valid(), 2024)).toBe(true);
+    expect(load().recapIsValidStats({ ...valid(), newcomers: { artists: 1, albums: 0, topArtists: [{ name: 'A' }], topAlbums: [] } }, 2024)).toBe(true);
   });
 
   test.each([
@@ -225,6 +226,10 @@ describe('recapIsValidStats', () => {
     ['no race artists', (e) => { e.race = {}; }],
     ['11 months', (e) => { e.monthly = Array(11).fill(0); }],
     ['a month that is not a number', (e) => { e.monthly[3] = 'x'; }],
+    ['no newcomers field (an older shape)', (e) => { delete e.newcomers; }],
+    ['newcomers that is a string', (e) => { e.newcomers = '<img src=x>'; }],
+    ['newcomer artists that are a string', (e) => { e.newcomers = { artists: 1, albums: 0, topArtists: 'x', topAlbums: [] }; }],
+    ['a newcomer album that is not an object', (e) => { e.newcomers = { artists: 0, albums: 1, topArtists: [], topAlbums: ['x'] }; }],
   ])('rejects %s', (_, change) => {
     const e = valid();
     change(e);
