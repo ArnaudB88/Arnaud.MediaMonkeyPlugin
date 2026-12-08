@@ -15,7 +15,7 @@ Open it with **Reports > Music Recap...** and pick a year.
 - **December rule:** the current year opens on December 1st; before that it shows an "in the making" message.
   Previous years are always available.
 - **Newcomers:** the artists and albums first played in MediaMonkey in that year, ranked by plays, each with
-  "added this year" or "in your library since <year>" (from the date its played songs were added). The year
+  "added in <year>" or "in your library since <year>" (from the date its played songs were added). The year
   without earlier plays has nothing to compare with and says so.
 - **Accessibility:** WCAG 2.2 AA (contrast checked by tests, keyboard use, screen-reader announcements).
   With reduced motion, nothing moves on its own and the race shows its final month.
@@ -57,6 +57,7 @@ Open it with **Reports > Music Recap...** and pick a year.
 - Newcomers mean "first played in MediaMonkey": plays on a phone (synced play counts add no play history), imported
   play counts, a track removed and added again, or a retagged album or artist name can make old favourites look new.
   Albums without an album id in MediaMonkey are never newcomers.
+  A finished year keeps its cached newcomers: after importing older play history, click **Recalculate** to refresh it.
 
 ## Build and install
 From the solution root:

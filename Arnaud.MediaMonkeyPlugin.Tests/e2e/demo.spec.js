@@ -166,7 +166,7 @@ for (const skin of ['light', 'dark']) {
       expect(await wideLabel(page)).toBe('6 of 7: Your newcomers');
       const wide = page.locator('.recapSlideWide');
       await expect(wide.locator('.recapSlideBig')).toHaveText('Marigold Avenue');
-      await expect(wide.locator('.recapSlideLine')).toHaveText('59 plays · added this year');
+      await expect(wide.locator('.recapSlideLine')).toHaveText('59 plays · added in 2026');
       await expect(wide.locator('.recapSlideBody > .recapSlideMuted')).toHaveText('2 new artists · 7 new albums');
       await expect(wide.locator('.recapSlideList')).toHaveCount(0);
       const img = wide.locator('.recapPic[data-pic-kind="artist"] img');
@@ -178,10 +178,10 @@ for (const skin of ['light', 'dark']) {
       // By h3 text, not role: after a year change the top lists may be hidden again.
       const card = (title) => page.locator('.recapCard', { has: page.locator('h3', { hasText: new RegExp(`^${title}$`) }) });
       await expect(card('New artists').locator('li')).toHaveText([
-        'Marigold Avenue59 plays · added this year', 'Pico Sundance27 plays · added this year']);
+        'Marigold Avenue59 plays · added in 2026', 'Pico Sundance27 plays · added in 2026']);
       const listed = card('New albums').locator('li');
       await expect(listed).toHaveCount(5);
-      await expect(listed.first()).toHaveText('First LightMarigold Avenue · 59 plays · added this year');
+      await expect(listed.first()).toHaveText('First LightMarigold Avenue · 59 plays · added in 2026');
       await expect(listed.nth(1)).toHaveText('DaydreamerAma Solenne · 32 plays · in your library since 2025');
       await expect(page.locator('.recapRow', { hasText: 'Newcomers' })).toContainText('2 new artists · 7 new albums');
 

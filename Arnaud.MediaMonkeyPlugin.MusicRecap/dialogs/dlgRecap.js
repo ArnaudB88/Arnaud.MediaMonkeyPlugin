@@ -321,15 +321,16 @@ function recapNewcomerCountsText(newcomers) {
         recapPlural(newcomers.albums, '1 new album', '%s new albums');
 }
 
-// "added this year" when the songs played were added in that year, "in your library since 2019" when earlier, '' when unknown.
+// "added in 2026" when the songs played were added in the recap's year, "in your library since 2019" when earlier, '' when unknown.
+// The year is named: "this year" would read as the current year in an older recap.
 function recapAddedText(addedYear, year) {
     if (!addedYear)
         return '';
-    return Number(addedYear) >= Number(year) ? recapT('added this year')
+    return Number(addedYear) >= Number(year) ? recapFormat(recapT('added in %s'), [year])
         : recapFormat(recapT('in your library since %s'), [addedYear]);
 }
 
-// "8 plays · added this year"
+// "8 plays · added in 2026"
 function recapNewcomerDetailText(entry, year) {
     var added = recapAddedText(entry.addedYear, year);
     return recapPlaysText(entry.plays) + (added ? ' · ' + added : '');
@@ -415,7 +416,7 @@ function recapSlideTitle(index) {
     return recapT(RECAP_SLIDE_TITLES[recapWrapIndex(index)]);
 }
 
-// "3 of 6: Minutes listened"
+// "3 of 7: Minutes listened"
 function recapSlideLabel(index) {
     var i = recapWrapIndex(index);
     return recapFormat(recapT('%s of %s: %s'), [i + 1, RECAP_SLIDE_COUNT, recapSlideTitle(i)]);

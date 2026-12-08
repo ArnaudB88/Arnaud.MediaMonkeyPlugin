@@ -151,7 +151,7 @@ describe('recapRenderStatsHtml', () => {
     const hidden = html.slice(html.indexOf('id="recapTopLists"'), html.indexOf('Plays per month'));
     expect(hidden).toContain('<h3 class="recapCardTitle">New artists</h3>');
     expect(hidden).toContain('Wet Leg<span class="recapDetail">8 plays · in your library since 2021</span>');
-    expect(hidden).toContain('Romance<span class="recapDetail">Fontaines · 10 plays · added this year</span>');
+    expect(hidden).toContain('Romance<span class="recapDetail">Fontaines · 10 plays · added in 2026</span>');
     expect(html).toContain('<div class="recapRowLabel">Newcomers</div><div class="recapRowValue">7 new artists · 3 new albums</div>');
     const first = ctx.recapRenderStatsHtml(sampleStats({ newcomers: null }));
     expect(first).not.toContain('New artists');
@@ -433,7 +433,7 @@ describe('story slides', () => {
     const html = ctx.recapRenderSlideHtml(sampleStats(), 5, true, {});
     expect(html).toContain('6 of 7: Your newcomers');
     expect(html).toContain('<p class="recapSlideBig">Fontaines</p>');
-    expect(html).toContain('12 plays · added this year');
+    expect(html).toContain('12 plays · added in 2026');
     expect(html).toContain('7 new artists · 3 new albums');
     expect(html).not.toContain('<ol');
     expect(html).toContain('data-pic-key="artist:fontaines"');
@@ -457,7 +457,7 @@ describe('story slides', () => {
   });
 
   test('added text: this year, since an earlier year, or nothing when unknown', () => {
-    expect(ctx.recapNewcomerDetailText({ plays: 1, addedYear: 2026 }, 2026)).toBe('1 play · added this year');
+    expect(ctx.recapNewcomerDetailText({ plays: 1, addedYear: 2026 }, 2026)).toBe('1 play · added in 2026');
     expect(ctx.recapNewcomerDetailText({ plays: 8, addedYear: 2021 }, 2026)).toBe('8 plays · in your library since 2021');
     expect(ctx.recapNewcomerDetailText({ plays: 8, addedYear: null }, 2026)).toBe('8 plays');
   });

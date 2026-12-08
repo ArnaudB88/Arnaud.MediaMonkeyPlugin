@@ -175,7 +175,7 @@ test('newcomers slide: top new artist with picture, detail and counts (no album 
   expect(await wide.getAttribute('aria-label')).toBe('6 of 7: Your newcomers');
   await expect(wide.locator('.recapSlideTitle')).toHaveText('Your newcomers');
   await expect(wide.locator('.recapSlideBig')).toHaveText(NEW_NAME);
-  await expect(wide.locator('.recapSlideLine')).toHaveText('64 plays · added this year');
+  await expect(wide.locator('.recapSlideLine')).toHaveText('64 plays · added in 2026');
   await expect(wide.locator('.recapSlideBody > .recapSlideMuted')).toHaveText('23 new artists · 41 new albums');
   await expect(wide.locator('.recapSlideList')).toHaveCount(0); // the albums are in the "New albums" card
   await expect(wide.locator('.recapPic[data-pic-kind="artist"] .recapPicInitial')).toHaveText('I'); // first letter, punctuation skipped
@@ -237,7 +237,7 @@ test('newcomers: narrow preview, poster fact, top lists and highlights', async (
   const card = (title) => page.locator('.recapCard', { has: page.locator('h3', { hasText: new RegExp(`^${title}$`) }) });
   const newArtists = card('New artists');
   await expect(newArtists.locator('li')).toHaveCount(2);
-  await expect(newArtists.locator('li').first()).toHaveText('Olivia Dean64 plays · added this year');
+  await expect(newArtists.locator('li').first()).toHaveText('Olivia Dean64 plays · added in 2026');
   const newAlbums = card('New albums');
   await expect(newAlbums.locator('li')).toHaveCount(4);
   await expect(newAlbums.locator('li').nth(1)).toHaveText('RomanceFontaines D.C. · 38 plays · in your library since 2019');

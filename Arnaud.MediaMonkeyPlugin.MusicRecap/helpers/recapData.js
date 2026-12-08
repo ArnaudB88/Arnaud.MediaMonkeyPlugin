@@ -111,7 +111,7 @@ async function recapLoadYearStats(year, now) {
     var acc = recapStatsAccumulator(year, earlier);
     var qr = await recapQueryAsync(recapBuildPlaysQuery(year));
     while (qr && !qr.eof) {
-        // A song first played between the two queries is not in the map: that one play is left out.
+        // A song first played between the songs and plays queries is not in the map: that one play is left out.
         var song = songs.get(recapNumber(qr.fieldByName('IDSong')));
         if (song) {
             song.playDate = recapNumber(qr.fieldByName('PlayDate')); // add() only reads the row: reuse the song object
