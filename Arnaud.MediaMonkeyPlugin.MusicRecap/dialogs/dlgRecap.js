@@ -22,10 +22,11 @@ var RECAP_MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
 var RECAP_WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Story slides: order, timing and colours.
-var RECAP_SLIDE_COUNT = 6;
-var RECAP_SLIDE_TITLES = ['Artist race', 'Your top artist', 'Minutes listened', 'Top-song quiz', 'Your top songs', 'Your Music Recap poster'];
+var RECAP_SLIDE_COUNT = 7;
+var RECAP_SLIDE_TITLES = ['Artist race', 'Your top artist', 'Minutes listened', 'Top-song quiz', 'Your top songs', 'Your newcomers', 'Your Music Recap poster'];
 var RECAP_SLIDE_RACE = 0;
 var RECAP_SLIDE_QUIZ = 3;
+var RECAP_SLIDE_NEWCOMERS = 5;
 var RECAP_AUTO_ADVANCE_MS = 8000;  // time on one slide while playing
 var RECAP_RACE_STEP_MS = 700;      // one month of the artist race
 var RECAP_RACE_START_DELAY_MS = 1000; // January stays still this long before the race starts
@@ -40,6 +41,7 @@ var RECAP_SLIDE_THEMES = [
     { bg: '#0B3D3A', fg: '#FFFFFF', muted: '#A7F3D0', accent: '#2DD4BF' }, // minutes: deep teal
     { bg: '#7C2D12', fg: '#FFFFFF', muted: '#FED7AA', accent: '#FDBA74' }, // quiz: rust and apricot
     { bg: '#0C2D6B', fg: '#FFFFFF', muted: '#BFDBFE', accent: '#60A5FA' }, // top songs: royal blue
+    { bg: '#14532D', fg: '#FFFFFF', muted: '#BBF7D0', accent: '#86EFAC' }, // newcomers: forest and mint
     { bg: '#2E1065', fg: '#FFFFFF', muted: '#DDD6FE', accent: '#F0ABFC' }  // poster: violet and orchid
 ];
 
@@ -303,11 +305,34 @@ function recapRenderHighlightsHtml(stats) {
     rows.push([recapT('New this year'),
         recapPlural(fresh.tracks, '1 track added', '%s tracks added') + ' · ' + recapPlaysText(fresh.plays)]);
 
+    if (stats.newcomers)
+        rows.push([recapT('Newcomers'), recapNewcomerCountsText(stats.newcomers)]);
+
     var body = rows.map(function (r) {
         return '<div class="recapRow"' + (r[2] ? ' id="' + r[2] + '" hidden' : '') + '><div class="recapRowLabel">' + recapEscapeHtml(r[0]) + '</div>' +
             '<div class="recapRowValue">' + recapEscapeHtml(r[1]) + '</div></div>';
     }).join('');
     return recapRenderCard(recapT('Highlights'), body);
+}
+
+// "23 new artists · 41 new albums"
+function recapNewcomerCountsText(newcomers) {
+    return recapPlural(newcomers.artists, '1 new artist', '%s new artists') + ' · ' +
+        recapPlural(newcomers.albums, '1 new album', '%s new albums');
+}
+
+// "added this year" when the songs played were added in that year, "in your library since 2019" when earlier, '' when unknown.
+function recapAddedText(addedYear, year) {
+    if (!addedYear)
+        return '';
+    return Number(addedYear) >= Number(year) ? recapT('added this year')
+        : recapFormat(recapT('in your library since %s'), [addedYear]);
+}
+
+// "8 plays · added this year"
+function recapNewcomerDetailText(entry, year) {
+    var added = recapAddedText(entry.addedYear, year);
+    return recapPlaysText(entry.plays) + (added ? ' · ' + added : '');
 }
 
 function recapPageTitleText(stats) {
@@ -328,6 +353,14 @@ function recapRenderCardsHtml(stats) {
     var genres = (stats.topGenres || []).map(function (g) {
         return { name: recapOrUnknown(g.name), detail: recapPlaysText(g.plays) };
     });
+    var newcomers = stats.newcomers;
+    var newcomerLists = !newcomers ? '' :
+        recapRenderTopList(recapT('New artists'), (newcomers.topArtists || []).map(function (a) {
+            return { name: recapOrUnknown(a.name), detail: recapNewcomerDetailText(a, stats.year) };
+        })) +
+        recapRenderTopList(recapT('New albums'), (newcomers.topAlbums || []).map(function (a) {
+            return { name: recapOrUnknown(a.album), detail: recapOrUnknown(a.artist) + ' · ' + recapNewcomerDetailText(a, stats.year) };
+        }));
 
     // The top lists stay hidden until asked for: they would spoil the artist race and the song quiz.
     return recapRenderTotalsHtml(stats.totals) +
@@ -339,6 +372,7 @@ function recapRenderCardsHtml(stats) {
         recapRenderTopList(recapT('Top tracks'), tracks) +
         recapRenderTopList(recapT('Top albums'), albums) +
         recapRenderTopList(recapT('Top genres'), genres) +
+        newcomerLists +
         '</div>' +
         recapRenderMonthlyHtml(stats.monthly) +
         recapRenderHighlightsHtml(stats);
@@ -425,7 +459,12 @@ function recapRenderGlyphHtml(glyph) {
         recapEscapeHtml(glyph) + '</span></div>';
 }
 
-// The pictures worth fetching for one stats object: every racing artist, the top artist, the #1 track.
+// The most-played artist first played this year, or undefined.
+function recapTopNewcomer(stats) {
+    return ((stats && stats.newcomers && stats.newcomers.topArtists) || [])[0];
+}
+
+// The pictures worth fetching for one stats object: every racing artist, the top artist, the #1 track, the top newcomer.
 function recapPictureRequests(stats) {
     var list = [];
     var seen = {};
@@ -448,6 +487,9 @@ function recapPictureRequests(stats) {
     var track = (stats.topTracks || [])[0];
     if (track)
         add('track', track.idSong);
+    var newcomer = recapTopNewcomer(stats);
+    if (newcomer)
+        add('artist', newcomer.name);
     return list;
 }
 
@@ -660,6 +702,34 @@ function recapRenderTopSongsSlideHtml(stats, view) {
     return recapRenderWideLayout(picture, body);
 }
 
+// The top new artist with a picture and the counts. Without a new artist: a message, the counts and the top new albums
+// (a long artist name in the big font leaves no room for the album list; the albums are in the cards too).
+function recapRenderNewcomersSlideHtml(stats, view) {
+    var newcomers = stats.newcomers;
+    var top = recapTopNewcomer(stats);
+    var body = recapSlideHeading(RECAP_SLIDE_NEWCOMERS);
+    if (!newcomers)
+        return recapRenderWideLayout(recapRenderGlyphHtml('★'), body +
+            '<p class="recapSlideMuted">' + recapEscapeHtml(recapT('No earlier plays to compare with: every artist is new.')) + '</p>');
+    if (top) {
+        body += '<p class="recapSlideBig">' + recapEscapeHtml(recapOrUnknown(top.name)) + '</p>' +
+            '<p class="recapSlideLine">' + recapEscapeHtml(recapNewcomerDetailText(top, stats.year)) + '</p>';
+    } else {
+        body += '<p class="recapSlideLine">' + recapEscapeHtml(recapT('No new artists this year: you stayed loyal to your favourites.')) + '</p>';
+    }
+    body += '<p class="recapSlideMuted">' + recapEscapeHtml(recapNewcomerCountsText(newcomers)) + '</p>';
+    var albums = top ? [] : (newcomers.topAlbums || []).slice(0, 3);
+    if (albums.length) {
+        body += '<ol class="recapSlideList">' + albums.map(function (a, i) {
+            return '<li><span class="recapSlideRank">' + (i + 1) + '</span><span class="recapSlideItemText">' +
+                '<span class="recapSlideItem">' + recapEscapeHtml(recapOrUnknown(a.album)) + '</span>' +
+                '<span class="recapSlideMuted">' + recapEscapeHtml(recapOrUnknown(a.artist) + ' · ' + recapPlaysText(a.plays)) + '</span></span></li>';
+        }).join('') + '</ol>';
+    }
+    var picture = top ? recapRenderPictureHtml('artist', top.name, top.name, view.images) : recapRenderGlyphHtml('★');
+    return recapRenderWideLayout(picture, body);
+}
+
 function recapRenderPosterList(title, names) {
     var items = names.length ? names.map(function (n) {
         return '<li>' + recapEscapeHtml(recapOrUnknown(n)) + '</li>';
@@ -678,6 +748,9 @@ function recapRenderPosterSlideHtml(stats) {
         [recapT('Top genre'), genre ? recapOrUnknown(genre.name) : recapT('None')],
         [recapT('Longest streak'), streak ? recapPlural(streak.days, '1 day', '%s days') : recapT('None')]
     ];
+    var newcomer = recapTopNewcomer(stats);
+    if (stats.newcomers)
+        facts.push([recapT('Top newcomer'), newcomer ? recapOrUnknown(newcomer.name) : recapT('None')]);
     return '<div class="recapSlideBody recapPoster">' +
         '<h3 class="recapSlideTitle">' + recapEscapeHtml(recapFormat(recapT('Your %s Music Recap'), [stats.year])) + '</h3>' +
         '<div class="recapPosterColumns">' +
@@ -707,6 +780,8 @@ function recapSlidePreview(stats, index) {
             var track = (stats.topTracks || [])[0];
             return { key: track ? recapFormatNumber(track.plays) : dash, caption: recapT('plays for your #1 song') };
         }
+        case 5:
+            return { key: stats.newcomers ? recapFormatNumber(stats.newcomers.artists) : dash, caption: recapT('artists heard for the first time') };
         default:
             return { key: String(stats.year), caption: recapT('Your year on one poster') };
     }
@@ -738,6 +813,7 @@ function recapRenderSlideHtml(stats, index, wide, view) {
         case 2: content = recapRenderMinutesSlideHtml(stats); break;
         case 3: content = recapRenderQuizSlideHtml(stats, v); break;
         case 4: content = recapRenderTopSongsSlideHtml(stats, v); break;
+        case 5: content = recapRenderNewcomersSlideHtml(stats, v); break;
         default: content = recapRenderPosterSlideHtml(stats); break;
     }
     return open + content + '</div>';

@@ -2,7 +2,7 @@
 // Every artist, album and song name here is made up. Never packaged (build.ps1 lists the items it ships).
 //
 // DOM-free on purpose, so Jest can load it in a vm (see __tests__/recapDemo.test.js).
-// Read-only like the addon: demoRunQuery only answers the SELECTs the helpers send (helpers/recapData.js: range, songs, plays)
+// Read-only like the addon: demoRunQuery only answers the SELECTs the helpers send (helpers/recapData.js: range, earlier, songs, plays; the earlier one through the songs branch)
 // and honours the PlayDate bounds and the TrackType list it parses from the SQL text.
 //
 // Shape of the fake database (window.demoDb):
@@ -251,6 +251,20 @@ function demoBuildLibrary(firstYear, lastYear) {
         });
     }
 
+    // Two debut artists, added early in the last year: the newcomers of that year. Added last, so the rest stays the same.
+    ['Marigold Avenue', 'Pico Sundance'].forEach(function (name, d) {
+        var lead = artists.length;
+        artists.push({ name: name, picture: d === 0, debut: true });
+        var debut = addAlbum(['First Light', 'Pocket Planets'][d], name, true);
+        var dateAdded = demoOle(lastYear, 1 + d * 2, 10, 720);
+        for (var i = 0; i < 8; i++) {
+            addSong({
+                title: songTitle(), artist: name, album: debut, genre: DEMO_GENRES[d], length: 180000 + i * 9000,
+                year: lastYear, dateAdded: dateAdded, trackType: DEMO_TRACK_TYPE.music, lead: lead
+            });
+        }
+    });
+
     return { songs: songs, albums: albums, artists: artists };
 }
 
@@ -261,14 +275,19 @@ function demoBuildYearPlays(library, year, lastDay, options) {
     var rnd = demoRandom(demoHash('plays:' + year + ':' + (opts.size || 'full')));
     var played = [];
     var musicTypes = [DEMO_TRACK_TYPE.music, DEMO_TRACK_TYPE.classical, DEMO_TRACK_TYPE.musicVideo];
+    var firstDay = Math.round(demoOle(year, 0, 1));
+    var endDay = Math.min(lastDay, Math.round(demoOle(year + 1, 0, 1)) - 1);
+    // The debut artists get their own plays below, so the other artists' plays stay as they were.
     var byArtist = {};
+    var debutSongs = [];
     library.songs.forEach(function (s) {
         if (musicTypes.indexOf(s.TrackType) < 0)
             return;
-        (byArtist[s.lead] = byArtist[s.lead] || []).push(s);
+        if (library.artists[s.lead].debut)
+            debutSongs.push(s);
+        else
+            (byArtist[s.lead] = byArtist[s.lead] || []).push(s);
     });
-    var firstDay = Math.round(demoOle(year, 0, 1));
-    var endDay = Math.min(lastDay, Math.round(demoOle(year + 1, 0, 1)) - 1);
     if (opts.recentDays)
         firstDay = Math.max(firstDay, endDay - opts.recentDays + 1);
     // Within an artist, the year's favourite songs come first (only songs already in the library by the year's end).
@@ -325,6 +344,13 @@ function demoBuildYearPlays(library, year, lastDay, options) {
             if (rnd() < chance)
                 played.push({ IDSong: s.ID, PlayDate: day + (480 + Math.floor(rnd() * 600)) / 1440 });
         });
+    }
+    // The debut artists, from the day their album arrives: a few plays now and then, from a generator of their own.
+    var debutRnd = demoRandom(demoHash('debuts:' + year));
+    for (var dd = firstDay; dd <= endDay && !opts.artistLimit; dd++) {
+        var arrived = debutSongs.filter(function (s) { return Math.floor(s.DateAdded) <= dd; });
+        if (arrived.length && debutRnd() < 0.3)
+            played.push({ IDSong: demoPick(debutRnd, arrived).ID, PlayDate: dd + (480 + Math.floor(debutRnd() * 900)) / 1440 });
     }
     return played;
 }

@@ -12,10 +12,11 @@ const statsStubs = {
   RECAP_SCHEMA_VERSION: 1,
   recapYearBoundsOle: (year) => ({ start: ole(year, 1, 1), end: ole(year + 1, 1, 1) }),
   recapOleToDate: (value) => new Date(Date.UTC(1899, 11, 30) + value * 86400000),
+  recapSplitMulti: (value) => (value ? String(value).split(';').map((p) => p.trim()).filter(Boolean) : []),
   // Copies each row: the loader reuses one object per song.
-  recapStatsAccumulator: (year) => {
+  recapStatsAccumulator: (year, earlier) => {
     const rows = [];
-    return { add: (row) => rows.push({ ...row }), finish: (now) => ({ year, now, rows }) };
+    return { add: (row) => rows.push({ ...row }), finish: (now) => ({ year, now, rows, earlier }) };
   },
 };
 
@@ -60,9 +61,16 @@ describe('recapBuildSongsQuery / recapBuildPlaysQuery', () => {
     );
   });
 
+  test('the artists and albums played before the year, from 1990 on', () => {
+    expect(load().recapBuildEarlierQuery(2024)).toBe(
+      'SELECT DISTINCT Songs.Artist, Songs.IDAlbum FROM Songs WHERE Songs.TrackType IN (0, 3, 4) ' +
+      'AND Songs.ID IN (SELECT Played.IDSong FROM Played WHERE Played.PlayDate >= 32874 AND Played.PlayDate < 45292)'
+    );
+  });
+
   test('are single read-only statements', () => {
     const ctx = load();
-    [ctx.recapBuildSongsQuery(1999), ctx.recapBuildPlaysQuery(1999)].forEach((sql) => {
+    [ctx.recapBuildSongsQuery(1999), ctx.recapBuildPlaysQuery(1999), ctx.recapBuildEarlierQuery(1999)].forEach((sql) => {
       expect(sql.startsWith('SELECT ')).toBe(true);
       expect(sql).not.toMatch(/;/);
       expect(sql).not.toMatch(/\b(insert|update|delete|replace|create|drop|alter|pragma|vacuum|attach)\b/i);
@@ -74,6 +82,7 @@ describe('recapBuildSongsQuery / recapBuildPlaysQuery', () => {
     [1900, 2999].forEach((year) => {
       expect(() => ctx.recapBuildSongsQuery(year)).not.toThrow();
       expect(() => ctx.recapBuildPlaysQuery(year)).not.toThrow();
+      expect(() => ctx.recapBuildEarlierQuery(year)).not.toThrow();
     });
   });
 
@@ -83,6 +92,7 @@ describe('recapBuildSongsQuery / recapBuildPlaysQuery', () => {
       const ctx = load();
       expect(() => ctx.recapBuildSongsQuery(year)).toThrow(/invalid year/);
       expect(() => ctx.recapBuildPlaysQuery(year)).toThrow(/invalid year/);
+      expect(() => ctx.recapBuildEarlierQuery(year)).toThrow(/invalid year/);
     }
   );
 
@@ -100,6 +110,11 @@ describe('recapBuildSongsQuery / recapBuildPlaysQuery', () => {
     const ctx = load();
     expect(db.prepare(ctx.recapBuildSongsQuery(2024)).all().map((r) => r.SongTitle).sort()).toEqual(['Classical', 'Music']);
     expect(db.prepare(ctx.recapBuildPlaysQuery(2024)).all().map((r) => r.IDSong)).toEqual([1, 1, 3]);
+    // Before 2025: the music and classical songs once each (DISTINCT), the podcast left out.
+    db.prepare('UPDATE Songs SET Artist = ?, IDAlbum = ? WHERE ID IN (1, 3)').run('A; B', 7);
+    expect(db.prepare(ctx.recapBuildEarlierQuery(2025)).all()).toEqual([{ Artist: 'A; B', IDAlbum: 7 }]);
+    db.prepare('INSERT INTO Played (IDSong, PlayDate) VALUES (?, ?)').run(4, -1.958); // a broken row: not counted as earlier
+    expect(db.prepare(ctx.recapBuildEarlierQuery(2024)).all()).toEqual([]);
     db.close();
   });
 });
@@ -159,6 +174,20 @@ describe('recapReadSongs', () => {
   });
 });
 
+describe('recapReadEarlier', () => {
+  test('collects lower-cased artists (split) and album ids', () => {
+    const earlier = load().recapReadEarlier(fakeQueryResults([{ Artist: 'Alpha; BETA', IDAlbum: 3 }, { Artist: null, IDAlbum: null }]));
+    expect([...earlier.artists]).toEqual(['alpha', 'beta']);
+    expect([...earlier.albums]).toEqual([3, 0]);
+  });
+
+  test('is null without earlier plays', () => {
+    const ctx = load();
+    expect(ctx.recapReadEarlier(fakeQueryResults([]))).toBeNull();
+    expect(ctx.recapReadEarlier(null)).toBeNull();
+  });
+});
+
 describe('recapQueryAsync', () => {
   test('wraps the query promise in window.localPromise when available', async () => {
     const app = fakeApp([[{ IDSong: 1 }]]);
@@ -178,16 +207,19 @@ describe('recapQueryAsync', () => {
 });
 
 describe('recapLoadYearStats', () => {
-  test('reads the songs once, then streams every play into the accumulator', async () => {
+  test('reads the earlier artists and albums, the songs once, then streams every play into the accumulator', async () => {
     const app = fakeApp([
+      [{ Artist: 'Old', IDAlbum: 2 }],
       [{ ID: 5, SongTitle: 'Song', SongLength: 1000 }, { ID: 6, SongTitle: 'Other' }],
       [{ IDSong: 5, PlayDate: 45400.5 }, { IDSong: 6, PlayDate: 45401 }, { IDSong: 5, PlayDate: 45402.25 }],
     ]);
     const ctx = load({ app, window: { localPromise: (p) => p } });
     const now = new Date(2024, 11, 3);
     const stats = await ctx.recapLoadYearStats(2024, now);
-    expect(app.db.getQueryResultAsync.mock.calls).toEqual([[ctx.recapBuildSongsQuery(2024)], [ctx.recapBuildPlaysQuery(2024)]]);
+    expect(app.db.getQueryResultAsync.mock.calls).toEqual(
+      [[ctx.recapBuildEarlierQuery(2024)], [ctx.recapBuildSongsQuery(2024)], [ctx.recapBuildPlaysQuery(2024)]]);
     expect(stats.year).toBe(2024);
+    expect([...stats.earlier.artists]).toEqual(['old']);
     expect(stats.now).toBe(now);
     // One row per play, each with its own play date, although the loader reuses one object per song.
     expect(stats.rows.map((r) => [r.idSong, r.title, r.playDate])).toEqual([[5, 'Song', 45400.5], [6, 'Other', 45401], [5, 'Song', 45402.25]]);
@@ -195,7 +227,7 @@ describe('recapLoadYearStats', () => {
   });
 
   test('leaves out a play of a song the songs query did not return (first played between the two queries)', async () => {
-    const app = fakeApp([[{ ID: 5 }], [{ IDSong: 5, PlayDate: 45400 }, { IDSong: 9, PlayDate: 45401 }]]);
+    const app = fakeApp([[], [{ ID: 5 }], [{ IDSong: 5, PlayDate: 45400 }, { IDSong: 9, PlayDate: 45401 }]]);
     const stats = await load({ app }).recapLoadYearStats(2024, new Date());
     expect(stats.rows.map((r) => r.idSong)).toEqual([5]);
   });

@@ -5,15 +5,18 @@ Open it with **Reports > Music Recap...** and pick a year.
 
 ## What it shows
 - **Story slides** at the top: artist race (the top artists' plays month by month), your top artist,
-  minutes listened, a top-song quiz, your top songs and a summary poster. The current slide is shown wide
+  minutes listened, a top-song quiz, your top songs, your newcomers and a summary poster. The current slide is shown wide
   with a picture; the next two wait beside it. Previous/next, dots, arrow keys and Pause/Play; the slideshow
   advances every 8 seconds and stops on the poster.
 - **Cards** underneath: totals (plays, minutes, tracks, artists, albums), plays per month and highlights
-  (busiest month and weekday, longest streak, new this year).
-- **Top lists** (artists, tracks, albums, genres) and the "On repeat" highlight stay hidden behind the
+  (busiest month and weekday, longest streak, new this year, newcomers).
+- **Top lists** (artists, tracks, albums, genres, new artists, new albums) and the "On repeat" highlight stay hidden behind the
   **Show your top lists** button, so they don't spoil the race and the quiz.
 - **December rule:** the current year opens on December 1st; before that it shows an "in the making" message.
   Previous years are always available.
+- **Newcomers:** the artists and albums first played in MediaMonkey in that year, ranked by plays, each with
+  "added this year" or "in your library since <year>" (from the date its played songs were added). The year
+  without earlier plays has nothing to compare with and says so.
 - **Accessibility:** WCAG 2.2 AA (contrast checked by tests, keyboard use, screen-reader announcements).
   With reduced motion, nothing moves on its own and the race shows its final month.
 
@@ -29,9 +32,9 @@ Open it with **Reports > Music Recap...** and pick a year.
   Uninstalling the addon removes that folder.
 
 ## How it works
-- **Two queries per year,** both filtered on the year's `PlayDate` range and on music track types only (`TrackType`
-  0 music, 3 classical, 4 music video: podcasts, audiobooks and videos are left out): the songs played (read once
-  each), then the plays (`IDSong`, `PlayDate`). Every value read is a call into MediaMonkey's native side, so song
+- **Three queries per year,** all on music track types only (`TrackType` 0 music, 3 classical, 4 music video:
+  podcasts, audiobooks and videos are left out): the artists and albums played before the year (for the newcomers),
+  then, filtered on the year's `PlayDate` range, the songs played (read once each), then the plays (`IDSong`, `PlayDate`). Every value read is a call into MediaMonkey's native side, so song
   fields are not repeated per play. The plays stream into the aggregation (`helpers/recapStats.js`) without being
   held in memory.
 - **Cache** (`helpers/recapCache.js`): a year calculated after it ended is read from the cache with no database
@@ -51,6 +54,9 @@ Open it with **Reports > Music Recap...** and pick a year.
 - Only plays recorded by MediaMonkey count (plays from other players or devices only if they were synced into MediaMonkey).
 - Minutes are an estimate: a skipped track counts as a full play.
 - Plays of tracks that were removed from the library are not counted.
+- Newcomers mean "first played in MediaMonkey": plays on a phone (synced play counts add no play history), imported
+  play counts, a track removed and added again, or a retagged album or artist name can make old favourites look new.
+  Albums without an album id in MediaMonkey are never newcomers.
 
 ## Build and install
 From the solution root:

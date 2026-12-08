@@ -2,8 +2,8 @@
 // PlayDate / DateAdded are OLE dates (days since 1899-12-30, fraction = time of day) holding
 // NAIVE wall-clock time, so every conversion here works in UTC to stay independent of the time zone.
 
-// 3: artist days, track/album ids, quizTracks and the monthly artist race (2: music track types only, albums grouped by IDAlbum).
-var RECAP_SCHEMA_VERSION = 3;
+// 4: newcomers (3: artist days, track/album ids, quizTracks and the monthly artist race; 2: music track types only, albums grouped by IDAlbum).
+var RECAP_SCHEMA_VERSION = 4;
 var RECAP_VARIOUS_ARTISTS = 'Various Artists';
 var RECAP_OLE_EPOCH_MS = Date.UTC(1899, 11, 30);
 var RECAP_MS_PER_DAY = 86400000;
@@ -70,9 +70,38 @@ function recapTop(map, textFields, count) {
   }).slice(0, count || RECAP_TOP_COUNT);
 }
 
+// Keeps the earliest DateAdded (0 = unknown) of the songs played for an entry.
+function recapKeepAdded(entry, dateAdded) {
+  if (dateAdded > 0 && !(entry.added <= dateAdded)) entry.added = dateAdded;
+}
+
+function recapAddedYear(entry) {
+  return entry.added > 0 ? recapOleToDate(entry.added).getUTCFullYear() : null;
+}
+
+// Artists and albums first played in the year, or null without plays before the year (nothing to compare with).
+// earlier: { artists: Set of lower-cased names, albums: Set of IDAlbum } (recapReadEarlier in recapData.js).
+// shortcut: albums without an IDAlbum are never newcomers, add a name key when MediaMonkey leaves IDAlbum empty.
+function recapNewcomers(artists, albums, earlier) {
+  if (!earlier) return null;
+  var newArtists = Array.from(artists.values()).filter(function (e) { return !earlier.artists.has(e.name.toLowerCase()); });
+  var newAlbums = Array.from(recapAlbumArtists(albums).values()).filter(function (e) { return e.idAlbum > 0 && !earlier.albums.has(e.idAlbum); });
+  return {
+    artists: newArtists.length,
+    albums: newAlbums.length,
+    topArtists: recapTop(newArtists, ['name']).map(function (e) {
+      return { name: e.name, plays: e.plays, addedYear: recapAddedYear(e) };
+    }),
+    topAlbums: recapTop(newAlbums, ['album', 'artist']).map(function (e) {
+      return { idAlbum: e.idAlbum, album: e.album, artist: e.artist, plays: e.plays, addedYear: recapAddedYear(e) };
+    })
+  };
+}
+
 // Aggregates plays one at a time: add(row) for each play, then finish(now) builds the stats object.
 // recapData streams the query into it, so no array with every play is held in memory.
-function recapStatsAccumulator(year) {
+// earlier (optional): the artists and albums played before the year, for the newcomers (see recapNewcomers).
+function recapStatsAccumulator(year, earlier) {
   var bounds = recapYearBoundsOle(year);
   var playCount = 0;
 
@@ -103,6 +132,7 @@ function recapStatsAccumulator(year) {
       }, length);
       artist.days.add(day);
       artist.months[month]++;
+      recapKeepAdded(artist, row.dateAdded);
     });
 
     recapCount(tracks, row.idSong, function () {
@@ -117,6 +147,7 @@ function recapStatsAccumulator(year) {
         return { idAlbum: idAlbum, album: row.album, albumArtist: row.albumArtist || '', trackArtist: row.artist || '', trackArtists: new Set() };
       }, length);
       album.trackArtists.add(String(row.artist || '').toLowerCase());
+      recapKeepAdded(album, row.dateAdded);
     }
 
     recapSplitMulti(row.genre).forEach(function (name) {
@@ -175,6 +206,7 @@ function recapStatsAccumulator(year) {
       longestStreak: recapLongestStreak(playDays),
       onRepeat: recapOnRepeat(songDays),
       newThisYear: { tracks: newSongs.size, plays: newPlays },
+      newcomers: recapNewcomers(artists, albums, earlier),
       meta: { rowCount: playCount, queryMs: null }
     };
   }
@@ -182,8 +214,8 @@ function recapStatsAccumulator(year) {
   return { add: add, finish: finish };
 }
 
-function computeRecapStats(rows, year, now) {
-  var acc = recapStatsAccumulator(year);
+function computeRecapStats(rows, year, now, earlier) {
+  var acc = recapStatsAccumulator(year, earlier);
   (rows || []).forEach(acc.add);
   return acc.finish(now || new Date());
 }
