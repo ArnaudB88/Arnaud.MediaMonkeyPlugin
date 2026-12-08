@@ -8,8 +8,8 @@ function recapUninstallCacheFolder() {
         return (typeof window !== 'undefined' && window && typeof window.localPromise === 'function') ? window.localPromise(promise) : promise;
     };
     var base = String(fs.getDataFolder() || '');
-    if (!base)
-        return Promise.resolve(false); // never fall back to a relative path
+    if (!/^([A-Za-z]:[\\/]|\\\\)/.test(base))
+        return Promise.resolve(false); // a recursive delete only below an absolute drive or UNC path, never a relative one
     if (!/[\\/]$/.test(base))
         base += '\\';
     var dir = base + 'MusicRecap';

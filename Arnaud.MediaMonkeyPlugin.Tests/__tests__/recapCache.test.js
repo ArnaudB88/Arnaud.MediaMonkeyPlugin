@@ -51,13 +51,22 @@ function statsStubs() {
     RECAP_SCHEMA_VERSION: 1,
     recapYearBoundsOle: (year) => ({ start: ole(year, 1, 1), end: ole(year + 1, 1, 1) }),
     recapOleToDate: (value) => new Date(Date.UTC(1899, 11, 30) + value * 86400000),
-    computeRecapStats: jest.fn((rows, year, now) => ({
-      schemaVersion: 1,
-      year,
-      computedAt: now.toISOString(),
-      totals: { plays: rows.length },
-      meta: { rowCount: rows.length, queryMs: null },
-    })),
+    // Records the idSong of every play it is given (helpers/recapStats.js owns the real one).
+    recapStatsAccumulator: jest.fn((year) => {
+      const ids = [];
+      return {
+        add: (row) => { ids.push(row.idSong); },
+        finish: (now) => ({
+          schemaVersion: 1,
+          year,
+          computedAt: now.toISOString(),
+          totals: { plays: ids.length },
+          topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0),
+          meta: { rowCount: ids.length, queryMs: null },
+          ids,
+        }),
+      };
+    }),
   };
 }
 
@@ -75,8 +84,11 @@ const NOW = new Date(2026, 11, 3, 15, 30);
 const SAME_DAY = new Date(2026, 11, 3, 0, 5).toISOString();
 const PREVIOUS_DAY = new Date(2026, 11, 2, 23, 55).toISOString();
 
+// The lists and monthly numbers every stats object has (recapIsValidStats checks them on a cached year).
+const SHAPE = { topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0) };
+
 function entry(overrides = {}) {
-  return { schemaVersion: 1, year: 2026, computedAt: SAME_DAY, totals: { plays: 3 }, meta: { rowCount: 3, queryMs: 12 }, ...overrides };
+  return { schemaVersion: 1, year: 2026, computedAt: SAME_DAY, totals: { plays: 3 }, ...structuredClone(SHAPE), meta: { rowCount: 3, queryMs: 12 }, ...overrides };
 }
 
 describe('recapCacheDir', () => {
@@ -133,15 +145,17 @@ describe('recapLoadCache', () => {
     expect(await load(app).recapLoadCache('recap-2024')).toEqual(entry({ year: 2024 }));
   });
 
-  test('returns null for a missing file without reading it', async () => {
-    const app = fakeApp();
-    expect(await load(app).recapLoadCache('recap-2024')).toBeNull();
-    expect(app.filesystem.loadTextFromFileAsync).not.toHaveBeenCalled();
-  });
-
   test.each(['{ broken', '', 'null', '42', '"text"'])('returns null for unusable content %p', async (text) => {
     const app = fakeApp({ files: { [DIR + 'recap-2024.json']: text } });
     expect(await load(app).recapLoadCache('recap-2024')).toBeNull();
+  });
+
+  test('reads with one native call, without checking that the file exists first', async () => {
+    const app = fakeApp({ files: { [DIR + 'recap-2024.json']: '{"a":1}' } });
+    expect(await load(app).recapLoadCache('recap-2024')).toEqual({ a: 1 });
+    expect(await load(app).recapLoadCache('recap-1999')).toBeNull(); // missing: reads as empty
+    expect(app.filesystem.fileExistsAsync).not.toHaveBeenCalled();
+    expect(app.filesystem.loadTextFromFileAsync).toHaveBeenCalledTimes(2);
   });
 
   test('returns null when reading fails', async () => {
@@ -158,6 +172,18 @@ describe('recapSaveCache', () => {
     expect(app.filesystem.createFolderAsync).toHaveBeenCalledWith(DATA + 'MusicRecap');
     expect(app.filesystem.saveTextToFileAsync).toHaveBeenCalledWith(DIR + 'recap-2024.json', '{"a":1}');
     expect(JSON.parse(app.files[DIR + 'recap-2024.json'])).toEqual({ a: 1 });
+  });
+
+  test('checks the folder once per session, and again after a failed save', async () => {
+    const app = fakeApp();
+    const ctx = load(app);
+    await ctx.recapSaveCache('recap-2024', { a: 1 });
+    await ctx.recapSaveCache('recap-2025', { a: 2 });
+    expect(app.filesystem.dirExistsAsync).toHaveBeenCalledTimes(1);
+    app.filesystem.saveTextToFileAsync.mockRejectedValueOnce(new Error('folder removed'));
+    expect(await ctx.recapSaveCache('recap-2026', { a: 3 })).toBe(false);
+    await ctx.recapSaveCache('recap-2026', { a: 3 });
+    expect(app.filesystem.dirExistsAsync).toHaveBeenCalledTimes(2);
   });
 
   test('does not make the folder again when it exists', async () => {
@@ -183,8 +209,36 @@ describe('recapSaveCache', () => {
   });
 });
 
+describe('recapIsValidStats', () => {
+  const valid = () => entry({ year: 2024 });
+
+  test('accepts the stats shape of the year asked for', () => {
+    expect(load().recapIsValidStats(valid(), 2024)).toBe(true);
+  });
+
+  test.each([
+    ['another year', (e) => { e.year = 2023; }],
+    ['no totals', (e) => { delete e.totals; }],
+    ['totals.plays not a number', (e) => { e.totals.plays = '<b>3</b>'; }],
+    ['a list that is a string', (e) => { e.topArtists = '<img src=x>'; }],
+    ['a list item that is not an object', (e) => { e.topTracks = ['x']; }],
+    ['no race artists', (e) => { e.race = {}; }],
+    ['11 months', (e) => { e.monthly = Array(11).fill(0); }],
+    ['a month that is not a number', (e) => { e.monthly[3] = 'x'; }],
+  ])('rejects %s', (_, change) => {
+    const e = valid();
+    change(e);
+    expect(load().recapIsValidStats(e, 2024)).toBe(false);
+  });
+
+  test.each([null, 42, 'text', []])('rejects %p', (v) => {
+    expect(load().recapIsValidStats(v, 2024)).toBe(false);
+  });
+});
+
 describe('recapGetYearStats', () => {
-  const playRows = [[{ IDSong: 1, PlayDate: ole(2026, 3, 1) }, { IDSong: 2, PlayDate: ole(2026, 4, 1) }]];
+  // The songs query, then the plays query.
+  const playRows = [[{ ID: 1 }, { ID: 2 }], [{ IDSong: 1, PlayDate: ole(2026, 3, 1) }, { IDSong: 2, PlayDate: ole(2026, 4, 1) }]];
 
   test('serves a cached past year without any database call', async () => {
     const cached = entry({ year: 2024, computedAt: '2025-01-02T10:00:00.000Z' });
@@ -193,7 +247,7 @@ describe('recapGetYearStats', () => {
     const stats = await ctx.recapGetYearStats(2024, { now: NOW });
     expect(stats).toEqual({ ...cached, meta: { ...cached.meta, fromCache: true } });
     expect(app.db.getQueryResultAsync).not.toHaveBeenCalled();
-    expect(ctx.computeRecapStats).not.toHaveBeenCalled();
+    expect(ctx.recapStatsAccumulator).not.toHaveBeenCalled();
     expect(app.filesystem.saveTextToFileAsync).not.toHaveBeenCalled();
   });
 
@@ -204,20 +258,16 @@ describe('recapGetYearStats', () => {
     expect(app.db.getQueryResultAsync).not.toHaveBeenCalled();
   });
 
-  test('recomputes a current year cached on a previous day with exactly one query', async () => {
+  test('recomputes a current year cached on a previous day with the songs and plays queries', async () => {
     const app = fakeApp({
       resultSets: playRows,
       files: { [DIR + 'recap-2026.json']: JSON.stringify(entry({ computedAt: PREVIOUS_DAY })) },
     });
     const ctx = load(app);
     const stats = await ctx.recapGetYearStats(2026, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(1);
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledWith(ctx.recapBuildYearQuery(2026));
-    expect(ctx.computeRecapStats).toHaveBeenCalledTimes(1);
-    const [rows, year, now] = ctx.computeRecapStats.mock.calls[0];
-    expect(rows.map((r) => r.idSong)).toEqual([1, 2]);
-    expect(year).toBe(2026);
-    expect(now).toBe(NOW);
+    expect(app.db.getQueryResultAsync.mock.calls).toEqual([[ctx.recapBuildSongsQuery(2026)], [ctx.recapBuildPlaysQuery(2026)]]);
+    expect(stats.ids).toEqual([1, 2]);
+    expect(stats.year).toBe(2026);
     expect(stats.computedAt).toBe(NOW.toISOString());
     expect(stats.meta.rowCount).toBe(2);
     expect(typeof stats.meta.queryMs).toBe('number');
@@ -229,7 +279,7 @@ describe('recapGetYearStats', () => {
   test('recomputes when nothing is cached', async () => {
     const app = fakeApp({ resultSets: playRows });
     const stats = await load(app).recapGetYearStats(2025, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(1);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
     expect(stats.year).toBe(2025);
     expect(app.files[DIR + 'recap-2025.json']).toBeDefined();
   });
@@ -240,25 +290,33 @@ describe('recapGetYearStats', () => {
       files: { [DIR + 'recap-2024.json']: JSON.stringify(entry({ year: 2024, schemaVersion: 0 })) },
     });
     const stats = await load(app).recapGetYearStats(2024, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(1);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
     expect(stats.schemaVersion).toBe(1);
     expect(JSON.parse(app.files[DIR + 'recap-2024.json']).schemaVersion).toBe(1);
+  });
+
+  test('recomputes a fresh cached year whose shape is wrong (edited or damaged file)', async () => {
+    const bad = entry({ year: 2024, computedAt: '2025-01-02T10:00:00.000Z', topArtists: '<img src=x onerror=alert(1)>' });
+    const app = fakeApp({ resultSets: playRows, files: { [DIR + 'recap-2024.json']: JSON.stringify(bad) } });
+    const stats = await load(app).recapGetYearStats(2024, { now: NOW });
+    expect(stats.meta.fromCache).toBe(false);
+    expect(stats.topArtists).toEqual([]);
   });
 
   test('recomputes when the cache file is corrupt', async () => {
     const app = fakeApp({ resultSets: playRows, files: { [DIR + 'recap-2024.json']: '{"schemaVersion":1,' } });
     const stats = await load(app).recapGetYearStats(2024, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(1);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
     expect(stats.meta.fromCache).toBe(false);
   });
 
-  test('force recomputes even when the cache is fresh, with exactly one query', async () => {
+  test('force recomputes even when the cache is fresh', async () => {
     const app = fakeApp({
       resultSets: playRows,
       files: { [DIR + 'recap-2024.json']: JSON.stringify(entry({ year: 2024 })) },
     });
     const stats = await load(app).recapGetYearStats(2024, { force: true, now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(1);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
     expect(stats.meta.fromCache).toBe(false);
     expect(JSON.parse(app.files[DIR + 'recap-2024.json']).meta.rowCount).toBe(2);
   });
@@ -269,6 +327,15 @@ describe('recapGetYearStats', () => {
     const stats = await load(app, { console: fakeConsole }).recapGetYearStats(2024, { now: NOW });
     expect(stats.meta.rowCount).toBe(2);
     expect(fakeConsole.error).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not cache an empty current year (its first play shows up right away), but does cache an empty past year', async () => {
+    const app = fakeApp({ resultSets: [[], [], [], []] });
+    const ctx = load(app);
+    expect((await ctx.recapGetYearStats(2026, { now: NOW })).meta.rowCount).toBe(0);
+    expect(app.files[DIR + 'recap-2026.json']).toBeUndefined();
+    await ctx.recapGetYearStats(2025, { now: NOW });
+    expect(app.files[DIR + 'recap-2025.json']).toBeDefined();
   });
 
   test('defaults options and now', async () => {
@@ -351,6 +418,18 @@ describe('uninstall.js', () => {
     const app = fakeApp();
     expect(await runUninstall(app).recapUninstallPromise).toBe(false);
     expect(app.filesystem.deleteFolderAsync).not.toHaveBeenCalled();
+  });
+
+  test.each(['MediaMonkey5\\', '.\\', '/data/', 'file:///C:/data/'])('does nothing when the data folder is not an absolute drive or UNC path: %p', async (dataFolder) => {
+    const app = fakeApp({ dataFolder, dirs: [dataFolder + 'MusicRecap'] });
+    expect(await runUninstall(app).recapUninstallPromise).toBe(false);
+    expect(app.filesystem.deleteFolderAsync).not.toHaveBeenCalled();
+  });
+
+  test('removes the cache folder below a UNC data folder', async () => {
+    const app = fakeApp({ dataFolder: '\\\\server\\share\\MM\\', dirs: ['\\\\server\\share\\MM\\MusicRecap'] });
+    expect(await runUninstall(app).recapUninstallPromise).toBe(true);
+    expect(app.filesystem.deleteFolderAsync).toHaveBeenCalledWith('\\\\server\\share\\MM\\MusicRecap', false, false, true);
   });
 
   test('does nothing when the data folder is unknown', async () => {

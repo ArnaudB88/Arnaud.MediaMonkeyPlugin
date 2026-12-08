@@ -21,21 +21,28 @@ Open it with **Reports > Music Recap...** and pick a year.
 - The addon only reads the MediaMonkey database (`SELECT` queries). It never changes your library,
   play counts, settings or artwork. The guard test `recap.readonly.test.js` enforces this.
 - It only extends MediaMonkey with one menu action (`actions_add.js`); nothing runs until you open it.
-- Pictures come from thumbnails MediaMonkey already has cached (`getCachedThumb`); the addon never starts an
-  online artwork search. Artists or albums without a cached picture show their initial letter.
+- Pictures come from MediaMonkey's own thumbnails (`getThumbAsync` at 500 px, the call and size its artist and
+  album pages use). MediaMonkey reads its thumbnail cache and, when that size is missing, makes one from the local
+  picture in its own `Thumbs` folder. The addon never starts an online artwork search and never saves a picture.
+  Artists or albums without a local picture show their initial letter.
 - The only thing it writes is a small JSON cache in the `MusicRecap` folder inside the MediaMonkey data folder.
   Uninstalling the addon removes that folder.
 
 ## How it works
-- **One query per year:** `Played` joined with `Songs`, filtered on the year's `PlayDate` range and on music
-  track types only (`TrackType` 0 music, 3 classical, 4 music video: podcasts, audiobooks and videos are left out).
-  All aggregation happens in JavaScript (`helpers/recapStats.js`).
+- **Two queries per year,** both filtered on the year's `PlayDate` range and on music track types only (`TrackType`
+  0 music, 3 classical, 4 music video: podcasts, audiobooks and videos are left out): the songs played (read once
+  each), then the plays (`IDSong`, `PlayDate`). Every value read is a call into MediaMonkey's native side, so song
+  fields are not repeated per play. The plays stream into the aggregation (`helpers/recapStats.js`) without being
+  held in memory.
 - **Cache** (`helpers/recapCache.js`): a year calculated after it ended is read from the cache with no database
-  call; the current year is recalculated at most once a day, or when you click **Recalculate**. A new
-  `RECAP_SCHEMA_VERSION` invalidates old caches.
+  call; the current year is recalculated at most once a day, or when you click **Recalculate**. An empty current
+  year is not cached, so its first play shows up right away. A cached file without the expected stats shape, or a
+  new `RECAP_SCHEMA_VERSION`, is recalculated.
 - **Data facts** (from the MediaMonkey 5 addon specs):
   - `Played` has one row per play; `PlayDate` is an OLE date (days since 1899-12-30, the fraction is the time of
     day) in local wall-clock time, the way MediaMonkey's own play-history graph reads it.
+  - Some libraries hold broken play dates (zero, negative, a time without a date). The year picker ignores plays
+    before 1990 and ends at the current year, so one broken row cannot hide the history or add empty years.
   - There is no per-play duration, so minutes = `Songs.SongLength` (milliseconds) × plays.
   - Multi-value fields (`Artist`, `Genre`) use `; ` as separator; albums are grouped by `Songs.IDAlbum`, and a
     compilation without album artist shows as "Various Artists".

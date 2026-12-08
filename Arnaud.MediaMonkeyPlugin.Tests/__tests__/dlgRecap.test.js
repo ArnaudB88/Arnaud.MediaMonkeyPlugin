@@ -58,6 +58,11 @@ describe('recapYearOptions', () => {
     expect(ctx.recapYearOptions({ firstYear: 2024, lastYear: 2025 }, 2026)).toEqual({ years: [2026, 2025, 2024], selected: 2026 });
   });
 
+  test('ignores play dates in the future (a wrong PC clock): the list ends at the current year', () => {
+    expect(ctx.recapYearOptions({ firstYear: 2024, lastYear: 2099 }, 2026)).toEqual({ years: [2026, 2025, 2024], selected: 2026 });
+    expect(ctx.recapYearOptions({ firstYear: 2030, lastYear: 2031 }, 2026)).toEqual({ years: [], selected: null });
+  });
+
   test('no play history at all gives no years', () => {
     expect(ctx.recapYearOptions(null, 2026)).toEqual({ years: [], selected: null });
   });
@@ -141,6 +146,12 @@ describe('recapRenderStatsHtml', () => {
     expect(html).toContain('<div class="recapMonths" aria-hidden="true">');
     expect(html).toContain('<ul class="recapSrOnly"><li>January: 500 plays</li><li>February: 0 plays</li>');
     expect(html).toContain('<li>December: 1 play</li>');
+  });
+
+  test('each monthly bar has one tooltip: MediaMonkey\'s data-tip, no native title', () => {
+    const html = ctx.recapRenderMonthlyHtml([500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(html).toContain('<div class="recapMonth" data-tip="January: 500 plays">');
+    expect(html).not.toMatch(/\btitle=/);
   });
 });
 
@@ -427,6 +438,26 @@ describe('story slides', () => {
       }
     }
     expect(ctx.recapRenderSlideHtml(stats, 0, true, {})).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  // Song tags are attacker-controlled (anyone can write HTML into an MP3 tag). Every string of the stats,
+  // and every picture URL, goes through every renderer: a renderer that forgets recapEscapeHtml fails here.
+  test('every string field is escaped in every renderer', () => {
+    const evil = '"\'><img src=x onerror=alert(1)>';
+    const deep = (v) => (typeof v === 'string' ? evil : Array.isArray(v) ? v.map(deep)
+      : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v);
+    const stats = { ...deep(sampleStats()), year: 2026 };
+    const images = {};
+    ctx.recapPictureRequests(stats).forEach((r) => { images[r.key] = evil; });
+    const view = { raceMonth: 11, playing: true, images, quiz: { options: ctx.recapQuizOptions(stats, seeded(1)), answer: 0 } };
+    const html = [ctx.recapRenderPageHtml(stats, 0, view), ctx.recapRenderStatsHtml(stats)];
+    for (let i = 0; i < 6; i++)
+      html.push(ctx.recapRenderSlideHtml(stats, i, true, view), ctx.recapRenderSlideHtml(stats, i, false, view));
+    html.forEach((h) => {
+      expect(h).not.toContain('<img src=x');
+      expect(h).not.toMatch(/"'>/);
+    });
+    expect(html.join('')).toContain('&quot;&#39;&gt;&lt;img src=x onerror=alert(1)&gt;');
   });
 
   test('missing data does not break any slide', () => {

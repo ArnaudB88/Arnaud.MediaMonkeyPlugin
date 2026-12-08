@@ -151,12 +151,12 @@ const SHELL = `
  * Opens the dialog: shell + stand-ins for exactly the MediaMonkey globals the dialog may use, then init().
  * images: 'instant' (resolve at once), 'manual' (resolve via window.resolveImages(url)), or 'none' (helpers absent).
  */
-async function openDialog(page, { images = 'instant', reducedMotion = 'no-preference' } = {}) {
+async function openDialog(page, { images = 'instant', reducedMotion = 'no-preference', holdRange = false } = {}) {
   await page.emulateMedia({ reducedMotion });
   await page.clock.install({ time: new Date('2026-12-03T10:00:00') });
   await page.clock.pauseAt(new Date('2026-12-03T10:00:01')); // from here time moves only with runFor()
   await page.setContent(`<!DOCTYPE html><html lang="en"><head><style>${DIALOG_STYLE}</style></head><body>${SHELL}</body></html>`);
-  await page.evaluate(({ stats, images, pixel }) => {
+  await page.evaluate(({ stats, images, pixel, holdRange }) => {
     const w = /** @type {any} */ (window);
     w.getAllUIElements = () => {
       const ui = {};
@@ -169,10 +169,13 @@ async function openDialog(page, { images = 'instant', reducedMotion = 'no-prefer
     w.localPromise = (p) => p;
     w.localListen = (el, name, fn) => el.addEventListener(name, fn);
     w.requestTimeout = (cb, ms) => setTimeout(() => { if (!w._cleanUpCalled) cb(); }, ms);
-    w.recapGetYearRange = async () => ({ firstYear: 2025, lastYear: 2026 });
+    const range = { firstYear: 2025, lastYear: 2026 };
+    // holdRange: the year range answers only when the test calls releaseRange().
+    w.recapGetYearRange = holdRange ? () => new Promise((resolve) => { w.releaseRange = () => resolve(range); }) : async () => range;
     w.recapIsYearAvailable = () => true;
     w.recapDaysUntilAvailable = () => 0;
-    w.recapGetYearStats = async (year) => ({ ...stats, year });
+    w.statsCalls = [];
+    w.recapGetYearStats = async (year) => { w.statsCalls.push(year); return { ...stats, year }; };
     w.imageCalls = [];
     w.pendingImages = [];
     w.resolveImages = (url) => { w.pendingImages.splice(0).forEach((resolve) => resolve(url)); };
@@ -184,10 +187,11 @@ async function openDialog(page, { images = 'instant', reducedMotion = 'no-prefer
       w.recapArtistImage = lookup('artist');
       w.recapTrackImage = lookup('track');
     }
-  }, { stats: STATS, images, pixel: PIXEL });
+  }, { stats: STATS, images, pixel: PIXEL, holdRange });
   await page.addScriptTag({ path: DIALOG_SCRIPT });
   await page.evaluate(() => /** @type {any} */ (window).init.call({}, {}));
-  await expect(page.locator('.recapCarousel')).toBeVisible();
+  if (!holdRange)
+    await expect(page.locator('.recapCarousel')).toBeVisible();
 }
 
 const wideLabel = (page) => page.locator('.recapSlideWide').getAttribute('aria-label');
@@ -212,9 +216,11 @@ test('init: the race waits 1 s, steps one month per 700 ms, then auto-advance mo
   await expect(month).toHaveText('February');
   await page.clock.runFor(700 * 4);
   await expect(month).toHaveText('June');
-  await expect(page.locator('[data-race-part="list"] li').first()).toHaveText('Adele: 200 plays');
+  // The screen-reader list is not rewritten on every step, only when the race stops.
+  await expect(page.locator('[data-race-part="list"] li').first()).toHaveText('<img src=x onerror=alert(1)>: 30 plays');
   await page.clock.runFor(700 * 6);
   await expect(month).toHaveText('December');
+  await expect(page.locator('[data-race-part="list"] li').first()).toHaveText('Adele: 412 plays');
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
   await page.clock.runFor(3000);
   expect(await wideLabel(page)).toBe('2 of 6: Your top artist');
@@ -231,6 +237,8 @@ test('init: Pause stops the race and the auto-advance; Play resumes', async ({ p
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused();
   await page.clock.runFor(30000);
   await expect(page.locator('.recapRaceMonth')).toHaveText('February');
+  // Paused: the screen-reader list shows the paused month, like the bars.
+  await expect(page.locator('[data-race-part="list"] li').first()).toHaveText(/: 60 plays$/);
   expect(await wideLabel(page)).toBe('1 of 6: Artist race');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.clock.runFor(700);
@@ -316,26 +324,48 @@ test('init: pictures fill in after the first render', async ({ page }) => {
   expect(calls).toEqual(expect.arrayContaining(['artist:Adele', 'artist:Muse', 'track:11']));
 });
 
-test('init: an image that arrives after the year changed is ignored', async ({ page }) => {
+test('init: the current year loads together with the year range, and only once', async ({ page }) => {
+  await openDialog(page, { holdRange: true });
+  // The range has not answered yet, but the current year's stats are already on their way.
+  await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).statsCalls)).toEqual([2026]);
+  await page.evaluate(() => /** @type {any} */ (window).releaseRange());
+  await expect(page.locator('.recapCarousel')).toBeVisible();
+  expect(await page.evaluate(() => /** @type {any} */ (window).statsCalls)).toEqual([2026]);
+});
+
+test('init: a picture that arrives after the year changed still fills that artist, without a second lookup', async ({ page }) => {
   await openDialog(page, { images: 'manual' });
   await expect(page.locator('.recapSlideWide .recapPicInitial')).toBeVisible();
-  const pending2026 = await page.evaluate(() => /** @type {any} */ (window).pendingImages.length);
-  expect(pending2026).toBeGreaterThan(0);
-  // Switch to 2025 while the 2026 lookups are still pending; 2025 queues its own lookups after them.
+  const calls = await page.evaluate(() => /** @type {any} */ (window).imageCalls.length);
+  expect(calls).toBeGreaterThan(0);
+  // Switch to 2025 (same artists and tracks in this fixture) while the 2026 lookups are still pending.
   await page.evaluate(() => {
     const cb = /** @type {any} */ (document.querySelector('[data-id="cbYear"]'));
     cb.controlClass.focusedIndex = 1;
     cb.dispatchEvent(new Event('change'));
   });
   await expect(page.getByRole('region', { name: 'Your 2025 story' })).toBeVisible();
-  // The late 2026 answers arrive: they must not reach the 2025 slides.
-  await page.evaluate((n) => {
-    const w = /** @type {any} */ (window);
-    w.pendingImages.splice(0, n).forEach((resolve) => resolve('data:image/png;base64,stale'));
-  }, pending2026);
+  expect(await page.evaluate(() => /** @type {any} */ (window).imageCalls.length)).toBe(calls);
+  // The answers of the 2026 lookups arrive: an artist's picture is the same in every year.
+  await page.evaluate((pixel) => /** @type {any} */ (window).resolveImages(pixel), PIXEL);
+  await expect(page.locator('.recapSlideWide img')).toHaveCount(1);
+});
+
+test('init: a picture MediaMonkey did not have is asked for again on the next year', async ({ page }) => {
+  await openDialog(page, { images: 'manual' });
+  await expect(page.locator('.recapSlideWide .recapPicInitial')).toBeVisible();
+  const calls = await page.evaluate(() => /** @type {any} */ (window).imageCalls.length);
+  // MediaMonkey has none of the pictures yet (e.g. never shown at a cached size this session).
+  await page.evaluate(() => /** @type {any} */ (window).resolveImages(''));
   await page.clock.runFor(10);
-  await expect(page.locator('.recapSlideWide img')).toHaveCount(0);
-  // The 2025 answers do fill in.
+  await page.evaluate(() => {
+    const cb = /** @type {any} */ (document.querySelector('[data-id="cbYear"]'));
+    cb.controlClass.focusedIndex = 1;
+    cb.dispatchEvent(new Event('change'));
+  });
+  await expect(page.getByRole('region', { name: 'Your 2025 story' })).toBeVisible();
+  // Same artists and tracks: each one is asked for again, and a picture MediaMonkey has now fills in.
+  expect(await page.evaluate(() => /** @type {any} */ (window).imageCalls.length)).toBe(calls * 2);
   await page.evaluate((pixel) => /** @type {any} */ (window).resolveImages(pixel), PIXEL);
   await expect(page.locator('.recapSlideWide img')).toHaveCount(1);
 });

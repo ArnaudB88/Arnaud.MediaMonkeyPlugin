@@ -31,7 +31,7 @@ var RECAP_RACE_STEP_MS = 700;      // one month of the artist race
 var RECAP_RACE_START_DELAY_MS = 1000; // January stays still this long before the race starts
 var RECAP_RACE_HOLD_MS = 3000;     // time on the race's final month before moving on
 var RECAP_QUIZ_POOL = 10;          // the quiz picks its wrong answers from the top 10
-var RECAP_PICTURE_SIZE = 300;
+var RECAP_PICTURE_SIZE = 500;      // the size MediaMonkey's artist and album headers use: their cached files are reused
 
 // One theme per slide. fg and muted reach at least 4.5:1 against bg, accent at least 3:1 (see dlgRecap.test.js).
 var RECAP_SLIDE_THEMES = [
@@ -139,12 +139,13 @@ function recapCompareNames(a, b) {
 // Years offered in the picker, newest first, and the one to select (the current year).
 // The current year is always listed once there is any play history: before December it shows the teaser.
 // range: { firstYear, lastYear } or null. Years are clamped to 1900..2999 (the range the query accepts).
+// The list ends at the current year: a play dated later (a wrong PC clock) would only add empty future years.
 function recapYearOptions(range, currentYear) {
     var none = { years: [], selected: null };
     if (!range)
         return none;
     var first = Math.max(1900, Math.floor(Number(range.firstYear)));
-    var last = Math.min(2999, Math.max(Math.floor(Number(range.lastYear)), currentYear));
+    var last = Math.min(2999, currentYear);
     if (!Number.isFinite(first) || !Number.isFinite(last) || first > last)
         return none;
     var years = [];
@@ -260,7 +261,8 @@ function recapRenderMonthlyHtml(monthly) {
     var bars = '<div class="recapMonths" aria-hidden="true">' + values.map(function (value, index) {
         var pct = (max > 0) ? Math.round(value / max * 100) : 0;
         var tip = recapEscapeHtml(tips[index]);
-        return '<div class="recapMonth" data-tip="' + tip + '" title="' + tip + '">' +
+        // MediaMonkey's own tooltip only: a native title as well would show a second tooltip on top of it.
+        return '<div class="recapMonth" data-tip="' + tip + '">' +
             '<div class="recapBarTrack"><div class="recapBar textHighlight" style="height: ' + pct + '%"></div></div>' +
             '<div class="recapMonthLabel">' + recapEscapeHtml(recapT(RECAP_MONTH_SHORT_NAMES[index])) + '</div></div>';
     }).join('') + '</div>';
@@ -815,7 +817,7 @@ function init(params) {
         years: [], year: null, requestId: 0,
         stats: null, current: 0, playing: !reducedMotion,
         raceMonth: 11, raceRunning: false, quiz: null,
-        images: {}, pending: {},
+        images: {}, pending: {}, misses: {},
         autoTimer: null, raceTimer: null
     };
 
@@ -964,8 +966,9 @@ function init(params) {
         var month = track.querySelector('[data-race-part="month"]');
         if (month)
             month.textContent = recapMonthName(state.raceMonth + 1);
+        // The screen-reader list is rewritten once the race stops (end or Pause), not on every 700 ms step.
         var list = track.querySelector('[data-race-part="list"]');
-        if (list)
+        if (list && !state.raceRunning)
             list.innerHTML = recapRenderRaceListHtml(state.stats, state.raceMonth);
         var progress = track.querySelector('[data-race-part="progress"]');
         if (progress)
@@ -993,6 +996,10 @@ function init(params) {
                 if (img.parentNode)
                     img.parentNode.removeChild(img);
             });
+            if (typeof recapDebug === 'function') {
+                window.localListen(img, 'load', function () { recapDebug('img loaded ' + key); });
+                window.localListen(img, 'error', function () { recapDebug('img FAILED ' + key + ' ' + url); });
+            }
             img.src = url;
             pic.appendChild(img);
         });
@@ -1003,7 +1010,7 @@ function init(params) {
             applyPicture(key);
             return;
         }
-        if (state.pending[key])
+        if (state.pending[key] || state.misses[key])
             return;
         var lookup = (kind === 'artist') ? (typeof recapArtistImage === 'function' ? recapArtistImage : null)
             : (typeof recapTrackImage === 'function' ? recapTrackImage : null);
@@ -1012,18 +1019,22 @@ function init(params) {
             return;
         }
         state.pending[key] = true;
-        var requestId = state.requestId;
-        var pending = state.pending;
-        var images = state.images;
         var work = Promise.resolve().then(function () {
             return lookup(kind === 'track' ? Number(ref) : String(ref), RECAP_PICTURE_SIZE);
         });
+        // Pictures are kept for the whole session (keys do not depend on the year); applyPicture only
+        // fills what is on screen now, so an answer that arrives after a year change is still safe.
         var done = function (url) {
-            delete pending[key];
-            // Ignore answers for another year (or a recalculation) and answers after the dialog closed.
-            if (window._cleanUpCalled || requestId !== state.requestId || images !== state.images)
+            if (typeof recapDebug === 'function')
+                recapDebug('answer ' + key + ' -> ' + JSON.stringify(url));
+            delete state.pending[key];
+            if (window._cleanUpCalled)
                 return;
-            images[key] = (typeof url === 'string') ? url : '';
+            // A found picture is kept for the session; a miss only for this year (MediaMonkey may have it by the next).
+            if (typeof url === 'string' && url)
+                state.images[key] = url;
+            else
+                state.misses[key] = true;
             applyPicture(key);
         };
         window.localPromise(work).then(done, function () { done(''); });
@@ -1068,6 +1079,7 @@ function init(params) {
         if (!state.playing) {
             stopTimers();
             state.raceRunning = false;
+            updateRaceFrame(); // brings the screen-reader list to the paused month
         } else if (state.current === RECAP_SLIDE_COUNT - 1) {
             goTo(0, false); // Play at the end starts the story again from the race
         } else if (state.current === RECAP_SLIDE_RACE && state.raceMonth < 11 && !reducedMotion) {
@@ -1092,9 +1104,9 @@ function init(params) {
     function showStats(stats) {
         stopTimers();
         state.stats = stats;
-        state.images = {};
-        state.pending = {};
+        state.misses = {};
         state.quiz = { options: recapQuizOptions(stats, Math.random), answer: -1 };
+        state.playing = !reducedMotion; // every year (re)opens its story from the start: the race runs again
         setSlide(0);
         UI.recapContent.innerHTML = recapRenderPageHtml(stats, 0, view());
         UI.recapContent.scrollTop = 0;
@@ -1172,7 +1184,8 @@ function init(params) {
     }
 
     // Shows the stats of one year; force = true recalculates from the database.
-    function showYear(year, force) {
+    // started: a promise for this year's stats that is already running (the first year, see below).
+    function showYear(year, force, started) {
         var requestId = ++state.requestId;
         var requestNow = recapNow();
         state.year = year;
@@ -1190,7 +1203,7 @@ function init(params) {
         UI.recapContent.innerHTML = recapRenderLoadingHtml(year);
         announce(recapLoadingText(year));
 
-        var work = Promise.resolve().then(function () {
+        var work = started || Promise.resolve().then(function () {
             return recapGetYearStats(year, { force: !!force, now: requestNow });
         });
         window.localPromise(work).then(function (stats) {
@@ -1210,6 +1223,17 @@ function init(params) {
         });
     }
 
+    // Picture log (RECAP_DEBUG in recapImages.js): a read-only box under the content, to copy into an issue.
+    if (typeof RECAP_DEBUG !== 'undefined' && RECAP_DEBUG) {
+        var debugBox = document.createElement('textarea');
+        debugBox.readOnly = true;
+        debugBox.setAttribute('aria-label', 'Music Recap picture log');
+        debugBox.style.cssText = 'width: 100%; height: 12em; font: 11px monospace; box-sizing: border-box;';
+        UI.recapContent.parentNode.insertBefore(debugBox, UI.recapContent.nextSibling);
+        recapDebugListener = function () { debugBox.value = recapDebugLog.join('\n'); };
+        recapDebug('Music Recap picture log, ' + navigator.userAgent);
+    }
+
     nameYearInput();
     setRecalculateEnabled(false);
     UI.recapContent.innerHTML = recapRenderMessageHtml(recapT('Loading...'));
@@ -1222,6 +1246,14 @@ function init(params) {
     var rangeWork = Promise.resolve().then(function () {
         return recapGetYearRange();
     });
+    // The current year opens first: load its stats together with the year range instead of after it.
+    var openNow = recapNow();
+    var openYear = openNow.getFullYear();
+    var openWork = recapIsYearAvailable(openYear, openNow) ? Promise.resolve().then(function () {
+        return recapGetYearStats(openYear, { now: openNow });
+    }) : null;
+    if (openWork)
+        openWork.catch(function () { }); // showYear reports a failure; without any play history it is not used
     window.localPromise(rangeWork).then(function (range) {
         if (window._cleanUpCalled)
             return;
@@ -1242,7 +1274,7 @@ function init(params) {
         UI.cbYear.controlClass.focusedIndex = options.years.indexOf(options.selected);
         nameYearInput();
 
-        showYear(options.selected, false);
+        showYear(options.selected, false, options.selected === openYear ? openWork : null);
 
         // Attached after the initial selection, so setting focusedIndex above cannot trigger a second load.
         window.localListen(UI.cbYear, 'change', function () {

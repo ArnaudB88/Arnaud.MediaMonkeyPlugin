@@ -70,10 +70,11 @@ function recapTop(map, textFields, count) {
   }).slice(0, count || RECAP_TOP_COUNT);
 }
 
-function computeRecapStats(rows, year, now) {
-  rows = rows || [];
-  now = now || new Date();
+// Aggregates plays one at a time: add(row) for each play, then finish(now) builds the stats object.
+// recapData streams the query into it, so no array with every play is held in memory.
+function recapStatsAccumulator(year) {
   var bounds = recapYearBoundsOle(year);
+  var playCount = 0;
 
   var totalMs = 0;
   var artists = new Map();
@@ -87,7 +88,8 @@ function computeRecapStats(rows, year, now) {
   var newSongs = new Set();
   var newPlays = 0;
 
-  rows.forEach(function (row) {
+  function add(row) {
+    playCount++;
     var length = Number(row.songLength) || 0;
     totalMs += length;
     var date = recapOleToDate(row.playDate);
@@ -131,49 +133,59 @@ function computeRecapStats(rows, year, now) {
       newSongs.add(row.idSong);
       newPlays++;
     }
-  });
+  }
 
-  return {
-    schemaVersion: RECAP_SCHEMA_VERSION,
-    year: year,
-    computedAt: now.toISOString(),
-    totals: {
-      plays: rows.length,
-      minutes: Math.round(totalMs / 60000),
-      tracks: tracks.size,
-      artists: artists.size,
-      albums: albums.size
-    },
-    topArtists: recapTop(artists, ['name']).map(function (e) {
-      return { name: e.name, plays: e.plays, minutes: Math.round(e.ms / 60000), days: e.days.size };
-    }),
-    topTracks: recapTop(tracks, ['title', 'artist']).map(function (e) {
-      return { idSong: e.idSong, idAlbum: e.idAlbum, title: e.title, artist: e.artist, plays: e.plays };
-    }),
-    topAlbums: recapTop(recapAlbumArtists(albums), ['album', 'artist']).map(function (e) {
-      return { idAlbum: e.idAlbum, album: e.album, artist: e.artist, plays: e.plays };
-    }),
-    quizTracks: recapTop(tracks, ['title', 'artist'], RECAP_QUIZ_COUNT).map(function (e) {
-      return { idSong: e.idSong, title: e.title, artist: e.artist, plays: e.plays };
-    }),
-    // Top artists' CUMULATIVE plays at the end of each month (index 0 = January).
-    race: {
-      artists: recapTop(artists, ['name'], RECAP_RACE_COUNT).map(function (e) {
-        var total = 0;
-        return { name: e.name, monthly: e.months.map(function (n) { return (total += n); }) };
-      })
-    },
-    topGenres: recapTop(genres, ['name']).map(function (e) {
-      return { name: e.name, plays: e.plays };
-    }),
-    monthly: monthly,
-    busiestMonth: recapBusiest(monthly, 'month', 1),
-    busiestWeekday: recapBusiest(weekdays, 'weekday', 0),
-    longestStreak: recapLongestStreak(playDays),
-    onRepeat: recapOnRepeat(songDays),
-    newThisYear: { tracks: newSongs.size, plays: newPlays },
-    meta: { rowCount: rows.length, queryMs: null }
-  };
+  function finish(now) {
+    return {
+      schemaVersion: RECAP_SCHEMA_VERSION,
+      year: year,
+      computedAt: now.toISOString(),
+      totals: {
+        plays: playCount,
+        minutes: Math.round(totalMs / 60000),
+        tracks: tracks.size,
+        artists: artists.size,
+        albums: albums.size
+      },
+      topArtists: recapTop(artists, ['name']).map(function (e) {
+        return { name: e.name, plays: e.plays, minutes: Math.round(e.ms / 60000), days: e.days.size };
+      }),
+      topTracks: recapTop(tracks, ['title', 'artist']).map(function (e) {
+        return { idSong: e.idSong, idAlbum: e.idAlbum, title: e.title, artist: e.artist, plays: e.plays };
+      }),
+      topAlbums: recapTop(recapAlbumArtists(albums), ['album', 'artist']).map(function (e) {
+        return { idAlbum: e.idAlbum, album: e.album, artist: e.artist, plays: e.plays };
+      }),
+      quizTracks: recapTop(tracks, ['title', 'artist'], RECAP_QUIZ_COUNT).map(function (e) {
+        return { idSong: e.idSong, title: e.title, artist: e.artist, plays: e.plays };
+      }),
+      // Top artists' CUMULATIVE plays at the end of each month (index 0 = January).
+      race: {
+        artists: recapTop(artists, ['name'], RECAP_RACE_COUNT).map(function (e) {
+          var total = 0;
+          return { name: e.name, monthly: e.months.map(function (n) { return (total += n); }) };
+        })
+      },
+      topGenres: recapTop(genres, ['name']).map(function (e) {
+        return { name: e.name, plays: e.plays };
+      }),
+      monthly: monthly,
+      busiestMonth: recapBusiest(monthly, 'month', 1),
+      busiestWeekday: recapBusiest(weekdays, 'weekday', 0),
+      longestStreak: recapLongestStreak(playDays),
+      onRepeat: recapOnRepeat(songDays),
+      newThisYear: { tracks: newSongs.size, plays: newPlays },
+      meta: { rowCount: playCount, queryMs: null }
+    };
+  }
+
+  return { add: add, finish: finish };
+}
+
+function computeRecapStats(rows, year, now) {
+  var acc = recapStatsAccumulator(year);
+  (rows || []).forEach(acc.add);
+  return acc.finish(now || new Date());
 }
 
 // Sets each album's display artist: its album artist, else its only track artist, else "Various Artists".

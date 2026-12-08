@@ -1,8 +1,11 @@
-// Music Recap: read-only data access. One SELECT per year on Played joined with Songs,
-// read into plain row objects for computeRecapStats (helpers/recapStats.js).
+// Music Recap: read-only data access. Per year two SELECTs: the songs played (once each), then the plays
+// (IDSong, PlayDate), streamed into recapStatsAccumulator (helpers/recapStats.js).
 // Load order: recapStats.js, recapData.js, recapCache.js.
 
-var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played';
+// Some libraries hold broken Played rows (e.g. PlayDate -1.958, or 0.4: a time without a date). One of them
+// would hide the whole history (issue #4) or list every year from 1900, so plays before 1990 are left out:
+// no digital play history is that old. 32874 = OLE date of 1990-01-01.
+var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate >= 32874';
 
 // Songs.TrackType values that count as music: 0 music, 3 classical, 4 music video
 // (MediaMonkey's order: music, podcast, audiobook, classical, musicvideo, video, tv, videopodcast).
@@ -16,14 +19,25 @@ function recapCheckYear(year) {
     return year;
 }
 
-function recapBuildYearQuery(year) {
+function recapPlayDateFilter(year) {
     recapCheckYear(year);
     var bounds = recapYearBoundsOle(year);
-    return 'SELECT Played.IDSong, Played.PlayDate, Songs.SongTitle, Songs.Artist, Songs.Album, Songs.AlbumArtist, ' +
-        'Songs.IDAlbum, Songs.Genre, Songs.SongLength, Songs.Year, Songs.DateAdded ' +
-        'FROM Played JOIN Songs ON Songs.ID = Played.IDSong ' +
-        'WHERE Played.PlayDate >= ' + Number(bounds.start) + ' AND Played.PlayDate < ' + Number(bounds.end) +
-        ' AND Songs.TrackType IN (' + RECAP_MUSIC_TRACK_TYPES + ')';
+    return 'Played.PlayDate >= ' + Number(bounds.start) + ' AND Played.PlayDate < ' + Number(bounds.end);
+}
+
+// The songs played in the year, once each. Every fieldByName is a call into MediaMonkey's native side
+// (the main cost of a recap), so song fields are read per song, not per play.
+function recapBuildSongsQuery(year) {
+    return 'SELECT Songs.ID, Songs.SongTitle, Songs.Artist, Songs.Album, Songs.AlbumArtist, Songs.IDAlbum, ' +
+        'Songs.Genre, Songs.SongLength, Songs.DateAdded FROM Songs ' +
+        'WHERE Songs.TrackType IN (' + RECAP_MUSIC_TRACK_TYPES + ') ' +
+        'AND Songs.ID IN (SELECT Played.IDSong FROM Played WHERE ' + recapPlayDateFilter(year) + ')';
+}
+
+// The plays of the year: two columns per play.
+function recapBuildPlaysQuery(year) {
+    return 'SELECT Played.IDSong, Played.PlayDate FROM Played JOIN Songs ON Songs.ID = Played.IDSong ' +
+        'WHERE ' + recapPlayDateFilter(year) + ' AND Songs.TrackType IN (' + RECAP_MUSIC_TRACK_TYPES + ')';
 }
 
 function recapNumber(value) {
@@ -34,15 +48,14 @@ function recapString(value) {
     return String(value ?? '');
 }
 
-// Reads every row of a QueryResults into Row objects (see the shared contract for the shape).
-function recapReadRows(qr) {
-    var rows = [];
-    if (!qr)
-        return rows;
-    while (!qr.eof) {
-        rows.push({
-            idSong: recapNumber(qr.fieldByName('IDSong')),
-            playDate: recapNumber(qr.fieldByName('PlayDate')),
+// Reads the songs query into a Map idSong -> row object (the stats row shape, playDate set per play).
+function recapReadSongs(qr) {
+    var songs = new Map();
+    while (qr && !qr.eof) {
+        var idSong = recapNumber(qr.fieldByName('ID'));
+        songs.set(idSong, {
+            idSong: idSong,
+            playDate: 0,
             title: recapString(qr.fieldByName('SongTitle')),
             artist: recapString(qr.fieldByName('Artist')),
             album: recapString(qr.fieldByName('Album')),
@@ -50,12 +63,11 @@ function recapReadRows(qr) {
             idAlbum: recapNumber(qr.fieldByName('IDAlbum')),
             genre: recapString(qr.fieldByName('Genre')),
             songLength: recapNumber(qr.fieldByName('SongLength')),
-            year: recapNumber(qr.fieldByName('Year')),
             dateAdded: recapNumber(qr.fieldByName('DateAdded'))
         });
         qr.next();
     }
-    return rows;
+    return songs;
 }
 
 // Ties a native promise to the current window's lifetime when MediaMonkey offers that.
@@ -69,10 +81,21 @@ function recapQueryAsync(sql) {
     return recapLocalPromise(app.db.getQueryResultAsync(sql));
 }
 
-async function recapLoadYearRows(year) {
-    var sql = recapBuildYearQuery(year);
-    var qr = await recapQueryAsync(sql);
-    return recapReadRows(qr);
+// Stats of one year: the songs once, then each play streamed into the accumulator (no array of all plays).
+async function recapLoadYearStats(year, now) {
+    var songs = recapReadSongs(await recapQueryAsync(recapBuildSongsQuery(year)));
+    var acc = recapStatsAccumulator(year);
+    var qr = await recapQueryAsync(recapBuildPlaysQuery(year));
+    while (qr && !qr.eof) {
+        // A song first played between the two queries is not in the map: that one play is left out.
+        var song = songs.get(recapNumber(qr.fieldByName('IDSong')));
+        if (song) {
+            song.playDate = recapNumber(qr.fieldByName('PlayDate')); // add() only reads the row: reuse the song object
+            acc.add(song);
+        }
+        qr.next();
+    }
+    return acc.finish(now || new Date());
 }
 
 // { firstYear, lastYear } of the Played history, or null when Played is empty.

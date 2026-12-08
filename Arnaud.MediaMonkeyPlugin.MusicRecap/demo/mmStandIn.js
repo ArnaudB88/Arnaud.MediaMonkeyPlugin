@@ -8,7 +8,8 @@
 //   Button (disabled, 'click'), Buttons (renders btnClose),
 //   app.db.getQueryResultAsync (SELECT only, answered by demoRunQuery over window.demoDb, see demoData.js),
 //   app.filesystem (in-memory: the JSON cache lives as long as the page),
-//   app.getObject (artist / track / album objects whose getCachedThumb gives a generated picture, '-' or '').
+//   app.getObject (artist / track / album objects whose getThumbAsync answers a generated picture, '-' or ''),
+//   app.cancelLoaderToken.
 //
 // Needs demoData.js loaded first; window.demoDb must be set (index.html does it) before init() runs.
 
@@ -178,8 +179,9 @@ var app = {
     },
 
     // Existing objects only (the helpers pass canCreateNew: false): artist by name, track or album by id.
-    // getCachedThumb: an artist or album with a picture gives an SVG data URL, without one '-' (MediaMonkey: "no image");
-    // a track gives '' (nothing cached at track level), so the helper falls back to the track's album.
+    // getThumbAsync(x, y, callback) answers later, like MediaMonkey: an artist or album with a picture gives an SVG
+    // data URL, without one '-' (MediaMonkey: "no image"); a track gives '' (no own picture), so the helper falls back
+    // to the track's album. It returns a loader token for app.cancelLoaderToken.
     getObject: function (type, query) {
         var db = window.demoDb;
         var q = query || {};
@@ -188,20 +190,30 @@ var app = {
             var name = String(q.name || '').toLowerCase();
             var artist = db.artists.filter(function (a) { return a.name.toLowerCase() === name; })[0];
             if (artist)
-                found = { name: artist.name, getCachedThumb: function () { return artist.picture ? demoPictureUrl('artist', artist.name) : '-'; } };
+                found = { name: artist.name, getThumbAsync: demoThumbAsync(artist.picture ? demoPictureUrl('artist', artist.name) : '-') };
         } else if (type === 'track') {
             var song = db.songsById[Number(q.id)];
             if (song) {
                 found = {
                     id: song.ID, title: song.SongTitle, artist: song.Artist, album: song.Album, albumArtist: song.AlbumArtist,
-                    idalbum: song.IDAlbum, getCachedThumb: function () { return ''; }
+                    idalbum: song.IDAlbum, getThumbAsync: demoThumbAsync('')
                 };
             }
         } else if (type === 'album') {
             var album = db.albums.filter(function (a) { return a.id === Number(q.id); })[0];
             if (album)
-                found = { title: album.name, getCachedThumb: function () { return album.picture ? demoPictureUrl('album', album.id) : '-'; } };
+                found = { title: album.name, getThumbAsync: demoThumbAsync(album.picture ? demoPictureUrl('album', album.id) : '-') };
         }
         return Promise.resolve(found);
-    }
+    },
+
+    cancelLoaderToken: function () { }
 };
+
+// A getThumbAsync that answers `link` asynchronously and returns a loader token.
+function demoThumbAsync(link) {
+    return function (x, y, callback) {
+        Promise.resolve().then(function () { callback(link); }); // async, but not on a timer (the tests pause the clock)
+        return 1;
+    };
+}
