@@ -31,7 +31,7 @@ var RECAP_RACE_STEP_MS = 700;      // one month of the artist race
 var RECAP_RACE_START_DELAY_MS = 1000; // January stays still this long before the race starts
 var RECAP_RACE_HOLD_MS = 3000;     // time on the race's final month before moving on
 var RECAP_QUIZ_POOL = 10;          // the quiz picks its wrong answers from the top 10
-var RECAP_PICTURE_SIZE = 300;
+var RECAP_PICTURE_SIZE = 500;      // the size MediaMonkey's artist and album headers use: their cached files are reused
 
 // One theme per slide. fg and muted reach at least 4.5:1 against bg, accent at least 3:1 (see dlgRecap.test.js).
 var RECAP_SLIDE_THEMES = [
@@ -817,7 +817,7 @@ function init(params) {
         years: [], year: null, requestId: 0,
         stats: null, current: 0, playing: !reducedMotion,
         raceMonth: 11, raceRunning: false, quiz: null,
-        images: {}, pending: {},
+        images: {}, pending: {}, misses: {},
         autoTimer: null, raceTimer: null
     };
 
@@ -996,6 +996,10 @@ function init(params) {
                 if (img.parentNode)
                     img.parentNode.removeChild(img);
             });
+            if (typeof recapDebug === 'function') {
+                window.localListen(img, 'load', function () { recapDebug('img loaded ' + key); });
+                window.localListen(img, 'error', function () { recapDebug('img FAILED ' + key + ' ' + url); });
+            }
             img.src = url;
             pic.appendChild(img);
         });
@@ -1006,7 +1010,7 @@ function init(params) {
             applyPicture(key);
             return;
         }
-        if (state.pending[key])
+        if (state.pending[key] || state.misses[key])
             return;
         var lookup = (kind === 'artist') ? (typeof recapArtistImage === 'function' ? recapArtistImage : null)
             : (typeof recapTrackImage === 'function' ? recapTrackImage : null);
@@ -1021,10 +1025,16 @@ function init(params) {
         // Pictures are kept for the whole session (keys do not depend on the year); applyPicture only
         // fills what is on screen now, so an answer that arrives after a year change is still safe.
         var done = function (url) {
+            if (typeof recapDebug === 'function')
+                recapDebug('answer ' + key + ' -> ' + JSON.stringify(url));
             delete state.pending[key];
             if (window._cleanUpCalled)
                 return;
-            state.images[key] = (typeof url === 'string') ? url : '';
+            // A found picture is kept for the session; a miss only for this year (MediaMonkey may have it by the next).
+            if (typeof url === 'string' && url)
+                state.images[key] = url;
+            else
+                state.misses[key] = true;
             applyPicture(key);
         };
         window.localPromise(work).then(done, function () { done(''); });
@@ -1094,6 +1104,7 @@ function init(params) {
     function showStats(stats) {
         stopTimers();
         state.stats = stats;
+        state.misses = {};
         state.quiz = { options: recapQuizOptions(stats, Math.random), answer: -1 };
         state.playing = !reducedMotion; // every year (re)opens its story from the start: the race runs again
         setSlide(0);
@@ -1210,6 +1221,17 @@ function init(params) {
             showError(err);
             setRecalculateEnabled(true);
         });
+    }
+
+    // Picture log (RECAP_DEBUG in recapImages.js): a read-only box under the content, to copy into an issue.
+    if (typeof RECAP_DEBUG !== 'undefined' && RECAP_DEBUG) {
+        var debugBox = document.createElement('textarea');
+        debugBox.readOnly = true;
+        debugBox.setAttribute('aria-label', 'Music Recap picture log');
+        debugBox.style.cssText = 'width: 100%; height: 12em; font: 11px monospace; box-sizing: border-box;';
+        UI.recapContent.parentNode.insertBefore(debugBox, UI.recapContent.nextSibling);
+        recapDebugListener = function () { debugBox.value = recapDebugLog.join('\n'); };
+        recapDebug('Music Recap picture log, ' + navigator.userAgent);
     }
 
     nameYearInput();

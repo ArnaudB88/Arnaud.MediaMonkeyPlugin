@@ -21,8 +21,10 @@ Open it with **Reports > Music Recap...** and pick a year.
 - The addon only reads the MediaMonkey database (`SELECT` queries). It never changes your library,
   play counts, settings or artwork. The guard test `recap.readonly.test.js` enforces this.
 - It only extends MediaMonkey with one menu action (`actions_add.js`); nothing runs until you open it.
-- Pictures come from thumbnails MediaMonkey already has cached (`getCachedThumb`); the addon never starts an
-  online artwork search. Artists or albums without a cached picture show their initial letter.
+- Pictures come from MediaMonkey's own thumbnails (`getThumbAsync` at 500 px, the call and size its artist and
+  album pages use). MediaMonkey reads its thumbnail cache and, when that size is missing, makes one from the local
+  picture in its own `Thumbs` folder. The addon never starts an online artwork search and never saves a picture.
+  Artists or albums without a local picture show their initial letter.
 - The only thing it writes is a small JSON cache in the `MusicRecap` folder inside the MediaMonkey data folder.
   Uninstalling the addon removes that folder.
 

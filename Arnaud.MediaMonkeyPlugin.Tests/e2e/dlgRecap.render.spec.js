@@ -351,6 +351,25 @@ test('init: a picture that arrives after the year changed still fills that artis
   await expect(page.locator('.recapSlideWide img')).toHaveCount(1);
 });
 
+test('init: a picture MediaMonkey did not have is asked for again on the next year', async ({ page }) => {
+  await openDialog(page, { images: 'manual' });
+  await expect(page.locator('.recapSlideWide .recapPicInitial')).toBeVisible();
+  const calls = await page.evaluate(() => /** @type {any} */ (window).imageCalls.length);
+  // MediaMonkey has none of the pictures yet (e.g. never shown at a cached size this session).
+  await page.evaluate(() => /** @type {any} */ (window).resolveImages(''));
+  await page.clock.runFor(10);
+  await page.evaluate(() => {
+    const cb = /** @type {any} */ (document.querySelector('[data-id="cbYear"]'));
+    cb.controlClass.focusedIndex = 1;
+    cb.dispatchEvent(new Event('change'));
+  });
+  await expect(page.getByRole('region', { name: 'Your 2025 story' })).toBeVisible();
+  // Same artists and tracks: each one is asked for again, and a picture MediaMonkey has now fills in.
+  expect(await page.evaluate(() => /** @type {any} */ (window).imageCalls.length)).toBe(calls * 2);
+  await page.evaluate((pixel) => /** @type {any} */ (window).resolveImages(pixel), PIXEL);
+  await expect(page.locator('.recapSlideWide img')).toHaveCount(1);
+});
+
 test('init: works without the picture helper', async ({ page }) => {
   await openDialog(page, { images: 'none' });
   await expect(page.locator('.recapSlideWide .recapPicInitial')).toBeVisible();

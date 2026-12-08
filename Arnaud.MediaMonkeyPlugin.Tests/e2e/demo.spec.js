@@ -183,23 +183,32 @@ for (const skin of ['light', 'dark']) {
       expect(await db(page)).toEqual({ rangeQueries: 1, yearQueries: 3 });
     });
 
-    test('pictures are looked up once per session: back on a year, MediaMonkey is not asked again', async ({ page }) => {
+    test('found pictures are kept for the session: back on a year, only the missing ones are asked for again', async ({ page }) => {
       await openDemo(page, { skin });
       await picturesLoaded(page);
+      // Artists whose picture is on the 2026 slides now (keys: "artist:<name in lower case>").
+      const shown = await page.evaluate(() => Array.from(document.querySelectorAll('.recapPic[data-pic-kind="artist"]'))
+        .filter((pic) => pic.querySelector('img')).map((pic) => pic.getAttribute('data-pic-key')));
+      expect(shown.length).toBeGreaterThan(0);
       await page.evaluate(() => {
-        const real = window.app.getObject;
-        window.demoLookups = 0;
-        window.app.getObject = function () { window.demoLookups++; return real.apply(this, arguments); };
+        const w = /** @type {any} */ (window);
+        const real = w.app.getObject;
+        w.demoLookups = [];
+        w.app.getObject = function (type, query) {
+          w.demoLookups.push(type === 'artist' ? 'artist:' + String(query.name).toLowerCase() : type);
+          return real.apply(this, arguments);
+        };
       });
       await yearBox(page).selectOption('2025');
       await expect(page.getByRole('heading', { level: 2, name: 'Your 2025 in music' })).toBeVisible();
       await picturesLoaded(page);
-      const afterOtherYear = await page.evaluate(() => window.demoLookups);
+      const before = await page.evaluate(() => /** @type {any} */ (window).demoLookups.length);
       await yearBox(page).selectOption('2026');
       await expect(page.getByRole('heading', { level: 2, name: 'Your 2026 in music' })).toBeVisible();
       await picturesLoaded(page);
       await expect(page.locator('.recapSlide img').first()).toBeVisible();
-      expect(await page.evaluate(() => window.demoLookups)).toBe(afterOtherYear);
+      const again = await page.evaluate((n) => /** @type {any} */ (window).demoLookups.slice(n), before);
+      expect(again.filter((key) => shown.includes(key))).toEqual([]);
     });
 
     test('changing year starts the story again: the race runs from January, even after Pause', async ({ page }) => {
