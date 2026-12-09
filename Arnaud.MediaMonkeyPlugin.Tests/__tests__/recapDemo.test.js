@@ -70,8 +70,8 @@ describe('demo/demoData.js', () => {
   test('the year SELECT honours the PlayDate bounds and leaves out podcasts, audiobooks and videos', () => {
     const ctx = load();
     const db = ctx.demoBuildDatabase({ size: 'full', today });
-    const bounds = ctx.recapYearBoundsOle(2026);
-    const rows = yearRows(ctx, db, 2026);
+    const bounds = ctx.recapYearBoundsOle(2025);
+    const rows = yearRows(ctx, db, 2025);
     expect(rows.length).toBeGreaterThan(1000);
     expect(rows.every((r) => r.playDate >= bounds.start && r.playDate < bounds.end)).toBe(true);
     const types = new Set(rows.map((r) => db.songsById[r.idSong].TrackType));
@@ -80,6 +80,19 @@ describe('demo/demoData.js', () => {
     const nonMusic = db.played.filter((p) => p.PlayDate >= bounds.start && p.PlayDate < bounds.end && [1, 2, 5].includes(db.songsById[p.IDSong].TrackType));
     expect(nonMusic.length).toBeGreaterThan(100);
     expect(db.yearQueries).toBe(1);
+  });
+
+  test('answers the earlier query, so the full data has the debut artists as newcomers and the first year has none to compare with', () => {
+    const ctx = load();
+    const db = ctx.demoBuildDatabase({ size: 'full', today });
+    const earlier = ctx.recapReadEarlier(ctx.demoRunQuery(db, ctx.recapBuildEarlierQuery(2026)));
+    expect(earlier.artists.size).toBeGreaterThan(3);
+    const acc = ctx.recapStatsAccumulator(2026, earlier);
+    yearRows(ctx, db, 2026).forEach(acc.add);
+    const newcomers = acc.finish(today).newcomers;
+    expect(newcomers.topArtists.map((a) => a.name)).toEqual(['Marigold Avenue', 'Pico Sundance']); // the debut artists
+    expect(ctx.recapReadEarlier(ctx.demoRunQuery(db, ctx.recapBuildEarlierQuery(2022)))).toBeNull();
+    expect(db.yearQueries).toBe(1); // the earlier query is not counted as a year calculation
   });
 
   test('has no plays after "today", a gap year, multi-artist values and compilations', () => {

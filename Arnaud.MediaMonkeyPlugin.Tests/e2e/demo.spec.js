@@ -57,10 +57,10 @@ for (const skin of ['light', 'dark']) {
       await expect(page.getByRole('heading', { level: 2, name: 'Your 2026 in music' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Your 2026 story' })).toBeVisible();
       await expect(page.locator('.recapSlide')).toHaveCount(3);
-      expect(await wideLabel(page)).toBe('1 of 6: Artist race');
-      await expect(page.getByRole('group', { name: '2 of 6: Your top artist' })).toBeVisible();
+      expect(await wideLabel(page)).toBe('1 of 7: Artist race');
+      await expect(page.getByRole('group', { name: '2 of 7: Your top artist' })).toBeVisible();
       // The top lists stay hidden until the button is clicked, so they cannot spoil the race and the quiz.
-      for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres']) {
+      for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres', 'New artists', 'New albums']) {
         await expect(page.getByRole('heading', { name: title, exact: true })).toBeHidden();
       }
       const onRepeat = page.locator('.recapRow', { hasText: 'On repeat' });
@@ -69,7 +69,7 @@ for (const skin of ['light', 'dark']) {
       await reveal.click();
       await expect(onRepeat).toBeVisible();
       await expect(page.getByRole('button', { name: 'Hide your top lists' })).toHaveAttribute('aria-expanded', 'true');
-      for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres', 'Plays per month', 'Highlights']) {
+      for (const title of ['Top artists', 'Top tracks', 'Top albums', 'Top genres', 'New artists', 'New albums', 'Plays per month', 'Highlights']) {
         await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       }
       await expect(page.locator('.recapMonth')).toHaveCount(12);
@@ -103,20 +103,20 @@ for (const skin of ['light', 'dark']) {
     test('previous / next buttons, dots and arrow keys move the slides', async ({ page }) => {
       await openDemo(page, { skin });
       await page.getByRole('button', { name: 'Next', exact: true }).click();
-      expect(await wideLabel(page)).toBe('2 of 6: Your top artist');
-      await expect(page.getByRole('status')).toHaveText('Slide 2 of 6: Your top artist');
+      expect(await wideLabel(page)).toBe('2 of 7: Your top artist');
+      await expect(page.getByRole('status')).toHaveText('Slide 2 of 7: Your top artist');
       await page.getByRole('button', { name: 'Previous', exact: true }).click();
       await page.getByRole('button', { name: 'Previous', exact: true }).click();
-      expect(await wideLabel(page)).toBe('6 of 6: Your Music Recap poster');
-      await expect(page.getByRole('button', { name: 'Slide 6 of 6: Your Music Recap poster' })).toHaveAttribute('aria-current', 'true');
-      await page.getByRole('button', { name: 'Slide 3 of 6: Minutes listened' }).click();
-      expect(await wideLabel(page)).toBe('3 of 6: Minutes listened');
+      expect(await wideLabel(page)).toBe('7 of 7: Your Music Recap poster');
+      await expect(page.getByRole('button', { name: 'Slide 7 of 7: Your Music Recap poster' })).toHaveAttribute('aria-current', 'true');
+      await page.getByRole('button', { name: 'Slide 3 of 7: Minutes listened' }).click();
+      expect(await wideLabel(page)).toBe('3 of 7: Minutes listened');
       await page.getByRole('region', { name: 'Your 2026 story' }).focus();
       await page.keyboard.press('ArrowRight');
-      expect(await wideLabel(page)).toBe('4 of 6: Top-song quiz');
+      expect(await wideLabel(page)).toBe('4 of 7: Top-song quiz');
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('ArrowLeft');
-      expect(await wideLabel(page)).toBe('2 of 6: Your top artist');
+      expect(await wideLabel(page)).toBe('2 of 7: Your top artist');
     });
 
     test('Pause stops the race and the slideshow; Play resumes', async ({ page }) => {
@@ -128,12 +128,12 @@ for (const skin of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Pause', exact: true }).click();
       await page.clock.runFor(30000);
       await expect(month).toHaveText('February');
-      expect(await wideLabel(page)).toBe('1 of 6: Artist race');
+      expect(await wideLabel(page)).toBe('1 of 7: Artist race');
       await page.getByRole('button', { name: 'Play', exact: true }).click();
       await page.clock.runFor(700);
       await expect(month).toHaveText('March');
       await page.clock.runFor(700 * 9 + 3000); // to December, then the hold before moving on
-      expect(await wideLabel(page)).toBe('2 of 6: Your top artist');
+      expect(await wideLabel(page)).toBe('2 of 7: Your top artist');
     });
 
     test('the quiz waits for an answer, then reveals the #1 song', async ({ page }) => {
@@ -145,16 +145,61 @@ for (const skin of ['light', 'dark']) {
         return { title: li.firstChild?.textContent || '', detail: li.querySelector('.recapDetail')?.textContent || '' };
       });
       const artist = top.detail.split(' · ')[0];
-      await page.getByRole('button', { name: 'Slide 4 of 6: Top-song quiz' }).click();
+      await page.getByRole('button', { name: 'Slide 4 of 7: Top-song quiz' }).click();
       await page.clock.runFor(30000);
-      expect(await wideLabel(page)).toBe('4 of 6: Top-song quiz');
+      expect(await wideLabel(page)).toBe('4 of 7: Top-song quiz');
       const options = page.locator('.recapQuizOption');
       await expect(options).toHaveCount(4);
       await options.filter({ hasText: `${top.title} — ${artist}` }).click();
       await expect(page.locator('.recapQuizResult')).toHaveText(new RegExp(`^Right! Your #1 song was ${top.title} by .+, with [\\d,]+ plays\\.$`));
       await expect(page.locator('.recapQuizRight')).toContainText(top.title);
       await page.clock.runFor(8000);
-      expect(await wideLabel(page)).toBe('5 of 6: Your top songs');
+      expect(await wideLabel(page)).toBe('5 of 7: Your top songs');
+    });
+
+    test('newcomers: the top new artist on the slide and in the "New artists" / "New albums" lists', async ({ page }) => {
+      // 2026: two debut artists (Marigold Avenue with a picture, Pico Sundance without).
+      await openDemo(page, { skin, reducedMotion: 'reduce' });
+      await page.getByRole('button', { name: 'Slide 5 of 7: Your top songs' }).click();
+      await expect(page.getByRole('group', { name: '6 of 7: Your newcomers' }).locator('.recapSlideKey')).toHaveText('2');
+      await page.getByRole('button', { name: 'Slide 6 of 7: Your newcomers' }).click();
+      expect(await wideLabel(page)).toBe('6 of 7: Your newcomers');
+      const wide = page.locator('.recapSlideWide');
+      await expect(wide.locator('.recapSlideBig')).toHaveText('Marigold Avenue');
+      await expect(wide.locator('.recapSlideLine')).toHaveText('59 plays · added in 2026');
+      await expect(wide.locator('.recapSlideBody > .recapSlideMuted')).toHaveText('2 new artists · 7 new albums');
+      await expect(wide.locator('.recapSlideList')).toHaveCount(0);
+      const img = wide.locator('.recapPic[data-pic-kind="artist"] img');
+      await expect(img).toHaveAttribute('alt', '');
+      await expect(img).toHaveAttribute('src', /^data:image\/svg\+xml/);
+      await picturesLoaded(page);
+
+      await page.getByRole('button', { name: 'Show your top lists' }).click();
+      // By h3 text, not role: after a year change the top lists may be hidden again.
+      const card = (title) => page.locator('.recapCard', { has: page.locator('h3', { hasText: new RegExp(`^${title}$`) }) });
+      await expect(card('New artists').locator('li')).toHaveText([
+        'Marigold Avenue59 plays · added in 2026', 'Pico Sundance27 plays · added in 2026']);
+      const listed = card('New albums').locator('li');
+      await expect(listed).toHaveCount(5);
+      await expect(listed.first()).toHaveText('First LightMarigold Avenue · 59 plays · added in 2026');
+      await expect(listed.nth(1)).toHaveText('DaydreamerAma Solenne · 32 plays · in your library since 2025');
+      await expect(page.locator('.recapRow', { hasText: 'Newcomers' })).toContainText('2 new artists · 7 new albums');
+
+      // 2025: no new artist, so the slide lists the first 3 new albums.
+      await yearBox(page).selectOption('2025');
+      await expect(page.getByRole('heading', { level: 2, name: 'Your 2025 in music' })).toBeVisible();
+      await page.getByRole('button', { name: 'Slide 6 of 7: Your newcomers' }).click();
+      await expect(wide.locator('.recapSlideLine')).toHaveText('No new artists this year: you stayed loyal to your favourites.');
+      await expect(wide.locator('.recapSlideBody > .recapSlideMuted')).toHaveText('0 new artists · 7 new albums');
+      await expect(wide.locator('.recapSlideList .recapSlideItem')).toHaveText(['Second Nature', 'Tidal', 'Afterglow']);
+      await expect(wide.locator('.recapSlideList li').first()).toContainText('Static Bloom · 15 plays');
+      await expect(wide.locator('.recapPicGlyph')).toHaveText('★');
+      await expect(card('New artists')).toContainText('Nothing to show');
+      // 2022, the first year with plays, has nothing to compare with.
+      await yearBox(page).selectOption('2022');
+      await expect(page.getByRole('heading', { level: 2, name: 'Your 2022 in music' })).toBeVisible();
+      await page.getByRole('button', { name: 'Slide 6 of 7: Your newcomers' }).click();
+      await expect(wide.locator('.recapSlideBody')).toContainText('No earlier plays to compare with: every artist is new.');
     });
 
     test('reduced motion: the race shows its final month and nothing moves on its own', async ({ page }) => {
@@ -163,7 +208,7 @@ for (const skin of ['light', 'dark']) {
       await expect(page.getByRole('button', { name: 'Replay' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
       await page.clock.runFor(60000);
-      expect(await wideLabel(page)).toBe('1 of 6: Artist race');
+      expect(await wideLabel(page)).toBe('1 of 7: Artist race');
       await expect(page.locator('.recapRaceMonth')).toHaveText('December');
     });
 
@@ -219,7 +264,7 @@ for (const skin of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Pause', exact: true }).click();
       await yearBox(page).selectOption('2025');
       await expect(page.getByRole('heading', { level: 2, name: 'Your 2025 in music' })).toBeVisible();
-      expect(await wideLabel(page)).toBe('1 of 6: Artist race');
+      expect(await wideLabel(page)).toBe('1 of 7: Artist race');
       await expect(month).toHaveText('January');
       await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
       await page.clock.runFor(1000 + 700);
@@ -246,7 +291,7 @@ for (const skin of ['light', 'dark']) {
       await expect(page.locator('.recapSlideWide .recapPicInitial')).toHaveText('Z');
       await expect(page.locator('.recapSlideWide img')).toHaveCount(0);
       // Top songs: the #1 song's album has art.
-      await page.getByRole('button', { name: 'Slide 5 of 6: Your top songs' }).click();
+      await page.getByRole('button', { name: 'Slide 5 of 7: Your top songs' }).click();
       const img = page.locator('.recapSlideWide .recapPic img');
       await expect(img).toHaveAttribute('alt', '');
       await expect(img).toHaveAttribute('src', /^data:image\/svg\+xml/);
@@ -254,13 +299,13 @@ for (const skin of ['light', 'dark']) {
     });
 
     test('no WCAG 2.2 AA violations (axe-core) in any state of the dialog', async ({ page }) => {
-      test.slow(); // nine full axe scans: under parallel load this passes 30 s
+      test.slow(); // ten full axe scans: under parallel load this passes 30 s
       await openDemo(page, { skin });
       await expect(page.locator('.recapCarousel')).toBeVisible();
       // Stop the slideshow, then let the clock run again: axe-core needs working timers.
       await page.getByRole('button', { name: 'Pause', exact: true }).click();
       await page.clock.resume();
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 7; i++) {
         const dot = page.locator(`.recapDot[data-slide-index="${i - 1}"]`);
         await dot.click();
         await expect(dot).toHaveAttribute('aria-current', 'true');
@@ -290,7 +335,7 @@ for (const skin of ['light', 'dark']) {
     });
 
     test('screenshots: slide row and cards', async ({ page }) => {
-      await page.setViewportSize({ width: 800, height: 1700 });
+      await page.setViewportSize({ width: 800, height: 2000 });
       await openDemo(page, { skin });
       // Let the dialog grow so every card is on screen at once (screenshots cannot see past the scroll area).
       await page.addStyleTag({ content: '.demoWindow { max-height: none; }' });
@@ -301,14 +346,22 @@ for (const skin of ['light', 'dark']) {
       const shot = { animations: /** @type {'disabled'} */ ('disabled'), caret: /** @type {'hide'} */ ('hide') };
       await expect(page.locator('.recapCarousel')).toHaveScreenshot(`slides-race-${skin}.png`, shot);
 
-      await page.getByRole('button', { name: 'Slide 5 of 6: Your top songs' }).click();
+      await page.getByRole('button', { name: 'Slide 5 of 7: Your top songs' }).click();
       await expect(page.locator('.recapSlideWide .recapPic img')).toHaveCount(1);
       await picturesLoaded(page);
       await page.mouse.move(0, 0); // no hover styles
       await expect(page.locator('.recapCarousel')).toHaveScreenshot(`slides-top-songs-${skin}.png`, shot);
 
+      await page.getByRole('button', { name: 'Slide 6 of 7: Your newcomers' }).click();
+      await expect(page.locator('.recapSlideWide .recapPic img')).toHaveCount(1); // Marigold Avenue's picture
+      await picturesLoaded(page);
+      await page.mouse.move(0, 0);
+      await expect(page.locator('.recapCarousel')).toHaveScreenshot(`slides-newcomers-${skin}.png`, shot);
+
       await page.getByRole('button', { name: 'Show your top lists' }).click();
       await page.mouse.move(0, 0);
+      // Every card must fit without scrolling, or the clip below shows the footer over the last card.
+      expect(await page.locator('[data-id="recapContent"]').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
       const first = await page.locator('.recapTotals').boundingBox();
       const last = await page.locator('.recapCard').last().boundingBox();
       if (!first || !last) throw new Error('cards are not laid out');

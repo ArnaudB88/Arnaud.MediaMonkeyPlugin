@@ -6,13 +6,13 @@ const { loadRecap } = require('./recapLoader');
 
 const ctx = loadRecap(['dialogs/dlgRecap.js']);
 
-// A v3 stats object (see the contract in helpers/recapStats.js).
+// A v4 stats object (see the contract in helpers/recapStats.js).
 function sampleStats(overrides = {}) {
   const tracks = Array.from({ length: 10 }, (_, i) => ({
     idSong: 100 + i, idAlbum: 200 + i, title: `Song ${i + 1}`, artist: `Artist ${(i % 3) + 1}`, plays: 50 - i * 3,
   }));
   return {
-    schemaVersion: 3, year: 2026, computedAt: '2026-12-03T10:00:00.000Z',
+    schemaVersion: 4, year: 2026, computedAt: '2026-12-03T10:00:00.000Z',
     totals: { plays: 840, minutes: 2930, tracks: 120, artists: 31, albums: 18 },
     topArtists: [
       { name: 'Adele', plays: 41, minutes: 160, days: 12 },
@@ -35,6 +35,11 @@ function sampleStats(overrides = {}) {
     longestStreak: { days: 9, from: '2026-03-01', to: '2026-03-09' },
     onRepeat: { title: 'Song 1', artist: 'Artist 1', date: '2026-02-14', plays: 5 },
     newThisYear: { tracks: 14, plays: 90 },
+    newcomers: {
+      artists: 7, albums: 3,
+      topArtists: [{ name: 'Fontaines', plays: 12, addedYear: 2026 }, { name: 'Wet Leg', plays: 8, addedYear: 2021 }],
+      topAlbums: [{ idAlbum: 300, album: 'Romance', artist: 'Fontaines', plays: 10, addedYear: 2026 }],
+    },
     meta: { rowCount: 840, queryMs: 12, fromCache: false },
     ...overrides,
   };
@@ -141,6 +146,18 @@ describe('recapRenderStatsHtml', () => {
     expect(html).toContain('300 plays');
   });
 
+  test('newcomers: two lists behind the reveal button and a highlights row; none of it without earlier plays', () => {
+    const html = ctx.recapRenderStatsHtml(sampleStats());
+    const hidden = html.slice(html.indexOf('id="recapTopLists"'), html.indexOf('Plays per month'));
+    expect(hidden).toContain('<h3 class="recapCardTitle">New artists</h3>');
+    expect(hidden).toContain('Wet Leg<span class="recapDetail">8 plays · in your library since 2021</span>');
+    expect(hidden).toContain('Romance<span class="recapDetail">Fontaines · 10 plays · added in 2026</span>');
+    expect(html).toContain('<div class="recapRowLabel">Newcomers</div><div class="recapRowValue">7 new artists · 3 new albums</div>');
+    const first = ctx.recapRenderStatsHtml(sampleStats({ newcomers: null }));
+    expect(first).not.toContain('New artists');
+    expect(first).not.toContain('Newcomers');
+  });
+
   test('the monthly bars are hidden from screen readers and have a text alternative', () => {
     const html = ctx.recapRenderMonthlyHtml([500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
     expect(html).toContain('<div class="recapMonths" aria-hidden="true">');
@@ -176,14 +193,14 @@ describe('RECAP_SLIDE_THEMES contrast (WCAG 2.2 AA)', () => {
   });
 
   test('there is one theme per slide, as #RRGGBB colours', () => {
-    expect(ctx.RECAP_SLIDE_THEMES).toHaveLength(6);
+    expect(ctx.RECAP_SLIDE_THEMES).toHaveLength(7);
     for (const theme of ctx.RECAP_SLIDE_THEMES) {
       for (const key of ['bg', 'fg', 'muted', 'accent']) expect(theme[key]).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    expect(new Set(ctx.RECAP_SLIDE_THEMES.map((t) => t.bg.toUpperCase())).size).toBe(6);
+    expect(new Set(ctx.RECAP_SLIDE_THEMES.map((t) => t.bg.toUpperCase())).size).toBe(7);
   });
 
-  test.each([0, 1, 2, 3, 4, 5])('slide %i: text reaches 4.5:1 and the accent 3:1 against the background', (i) => {
+  test.each([0, 1, 2, 3, 4, 5, 6])('slide %i: text reaches 4.5:1 and the accent 3:1 against the background', (i) => {
     const t = ctx.RECAP_SLIDE_THEMES[i];
     expect(contrast(t.fg, t.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.muted, t.bg)).toBeGreaterThanOrEqual(4.5);
@@ -310,32 +327,32 @@ describe('recapRaceFrame', () => {
 describe('story slides', () => {
   const count = (html, re) => (html.match(re) || []).length;
 
-  test('the carousel shows three slides (one wide, two narrow) and six dots', () => {
+  test('the carousel shows three slides (one wide, two narrow) and seven dots', () => {
     const html = ctx.recapRenderSlidesHtml(sampleStats(), 0, {});
     expect(html).toContain('role="region" aria-roledescription="carousel" aria-label="Your 2026 story"');
     expect(count(html, /role="group" aria-roledescription="slide"/g)).toBe(3);
     expect(count(html, /recapSlideWide/g)).toBe(1);
     expect(count(html, /recapSlideNarrow/g)).toBe(2);
-    expect(count(html, /class="recapDot"/g)).toBe(6);
-    expect(html).toContain('aria-label="1 of 6: Artist race"');
-    expect(html).toContain('aria-label="2 of 6: Your top artist"');
-    expect(html).toContain('aria-label="3 of 6: Minutes listened"');
+    expect(count(html, /class="recapDot"/g)).toBe(7);
+    expect(html).toContain('aria-label="1 of 7: Artist race"');
+    expect(html).toContain('aria-label="2 of 7: Your top artist"');
+    expect(html).toContain('aria-label="3 of 7: Minutes listened"');
     expect(html).toContain('>Pause</button>');
     expect(ctx.recapRenderSlidesHtml(sampleStats(), 0, { playing: false })).toContain('>Play</button>');
   });
 
   test('wraps around after the last slide', () => {
-    expect(ctx.recapVisibleSlides(4)).toEqual([4, 5, 0]);
-    expect(ctx.recapVisibleSlides(5)).toEqual([5, 0, 1]);
-    expect(ctx.recapVisibleSlides(-1)).toEqual([5, 0, 1]);
-    const html = ctx.recapRenderSlidesHtml(sampleStats(), 5, {});
-    expect(html.indexOf('6 of 6: Your Music Recap poster')).toBeLessThan(html.indexOf('1 of 6: Artist race'));
-    expect(html).toMatch(/data-slide-index="5" data-recap-focus="dot-5" aria-label="[^"]*" aria-current="true"/);
+    expect(ctx.recapVisibleSlides(5)).toEqual([5, 6, 0]);
+    expect(ctx.recapVisibleSlides(6)).toEqual([6, 0, 1]);
+    expect(ctx.recapVisibleSlides(-1)).toEqual([6, 0, 1]);
+    const html = ctx.recapRenderSlidesHtml(sampleStats(), 6, {});
+    expect(html.indexOf('7 of 7: Your Music Recap poster')).toBeLessThan(html.indexOf('1 of 7: Artist race'));
+    expect(html).toMatch(/data-slide-index="6" data-recap-focus="dot-6" aria-label="[^"]*" aria-current="true"/);
   });
 
   test('every slide renders wide and narrow with its title and theme', () => {
     const stats = sampleStats();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < ctx.RECAP_SLIDE_COUNT; i++) {
       const theme = ctx.RECAP_SLIDE_THEMES[i];
       const wide = ctx.recapRenderSlideHtml(stats, i, true, {});
       const narrow = ctx.recapRenderSlideHtml(stats, i, false, {});
@@ -412,8 +429,42 @@ describe('story slides', () => {
     expect(html).toContain('Artist 1 · 50 plays');
   });
 
-  test('the poster sums up the year', () => {
+  test('the newcomers slide shows the top new artist and the counts (no album list: no room next to a long name)', () => {
     const html = ctx.recapRenderSlideHtml(sampleStats(), 5, true, {});
+    expect(html).toContain('6 of 7: Your newcomers');
+    expect(html).toContain('<p class="recapSlideBig">Fontaines</p>');
+    expect(html).toContain('12 plays · added in 2026');
+    expect(html).toContain('7 new artists · 3 new albums');
+    expect(html).not.toContain('<ol');
+    expect(html).toContain('data-pic-key="artist:fontaines"');
+    const preview = ctx.recapRenderSlideHtml(sampleStats(), 5, false, {});
+    expect(preview).toContain('<div class="recapSlideKey">7</div>');
+    expect(preview).toContain('artists heard for the first time');
+  });
+
+  test('the newcomers slide without new artists, and without earlier plays', () => {
+    const none = sampleStats({ newcomers: { artists: 0, albums: 0, topArtists: [], topAlbums: [] } });
+    const html = ctx.recapRenderSlideHtml(none, 5, true, {});
+    expect(html).toContain('No new artists this year: you stayed loyal to your favourites.');
+    expect(html).toContain('0 new artists · 0 new albums');
+    expect(html).not.toContain('<ol');
+    const albums = sampleStats({ newcomers: { ...sampleStats().newcomers, artists: 0, topArtists: [] } });
+    expect(ctx.recapRenderSlideHtml(albums, 5, true, {})).toContain('<span class="recapSlideItem">Romance</span>');
+    const first = sampleStats({ newcomers: null });
+    expect(ctx.recapRenderSlideHtml(first, 5, true, {})).toContain('No earlier plays to compare with: every artist is new.');
+    expect(ctx.recapRenderSlideHtml(first, 5, false, {})).toContain('<div class="recapSlideKey">–</div>');
+    expect(ctx.recapRenderSlideHtml(first, 6, true, {})).not.toContain('Top newcomer');
+  });
+
+  test('added text: this year, since an earlier year, or nothing when unknown', () => {
+    expect(ctx.recapNewcomerDetailText({ plays: 1, addedYear: 2026 }, 2026)).toBe('1 play · added in 2026');
+    expect(ctx.recapNewcomerDetailText({ plays: 8, addedYear: 2021 }, 2026)).toBe('8 plays · in your library since 2021');
+    expect(ctx.recapNewcomerDetailText({ plays: 8, addedYear: null }, 2026)).toBe('8 plays');
+  });
+
+  test('the poster sums up the year', () => {
+    const html = ctx.recapRenderSlideHtml(sampleStats(), 6, true, {});
+    expect(html).toContain('<dd>Fontaines</dd>');
     expect(html).toContain('Your 2026 Music Recap');
     expect(html).toContain('<li>Björk</li>');
     expect(html).toContain('<li>Song 5</li>');
@@ -432,7 +483,7 @@ describe('story slides', () => {
       topGenres: [{ name: evil, plays: 3 }],
       race: { artists: [{ name: evil, monthly: Array(12).fill(3) }] },
     });
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < ctx.RECAP_SLIDE_COUNT; i++) {
       for (const html of [ctx.recapRenderSlideHtml(stats, i, true, {}), ctx.recapRenderSlideHtml(stats, i, false, {})]) {
         expect(html).not.toContain('<img src=x');
       }
@@ -451,7 +502,7 @@ describe('story slides', () => {
     ctx.recapPictureRequests(stats).forEach((r) => { images[r.key] = evil; });
     const view = { raceMonth: 11, playing: true, images, quiz: { options: ctx.recapQuizOptions(stats, seeded(1)), answer: 0 } };
     const html = [ctx.recapRenderPageHtml(stats, 0, view), ctx.recapRenderStatsHtml(stats)];
-    for (let i = 0; i < 6; i++)
+    for (let i = 0; i < ctx.RECAP_SLIDE_COUNT; i++)
       html.push(ctx.recapRenderSlideHtml(stats, i, true, view), ctx.recapRenderSlideHtml(stats, i, false, view));
     html.forEach((h) => {
       expect(h).not.toContain('<img src=x');
@@ -462,7 +513,7 @@ describe('story slides', () => {
 
   test('missing data does not break any slide', () => {
     const bare = { year: 2026, totals: { plays: 1 } };
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < ctx.RECAP_SLIDE_COUNT; i++) {
       expect(() => ctx.recapRenderSlideHtml(bare, i, true, {})).not.toThrow();
       expect(() => ctx.recapRenderSlideHtml(bare, i, false, {})).not.toThrow();
     }
@@ -490,7 +541,7 @@ describe('story slides', () => {
   });
 
   test('pictures requested: racing artists, the top artist and the #1 track, once each', () => {
-    expect(ctx.recapPictureRequests(sampleStats()).map((r) => r.key)).toEqual(['artist:adele', 'artist:muse', 'artist:björk', 'track:100']);
+    expect(ctx.recapPictureRequests(sampleStats()).map((r) => r.key)).toEqual(['artist:adele', 'artist:muse', 'artist:björk', 'track:100', 'artist:fontaines']);
     expect(ctx.recapPictureRequests(null)).toEqual([]);
   });
 });

@@ -61,7 +61,7 @@ function statsStubs() {
           year,
           computedAt: now.toISOString(),
           totals: { plays: ids.length },
-          topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0),
+          topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0), newcomers: null,
           meta: { rowCount: ids.length, queryMs: null },
           ids,
         }),
@@ -85,7 +85,7 @@ const SAME_DAY = new Date(2026, 11, 3, 0, 5).toISOString();
 const PREVIOUS_DAY = new Date(2026, 11, 2, 23, 55).toISOString();
 
 // The lists and monthly numbers every stats object has (recapIsValidStats checks them on a cached year).
-const SHAPE = { topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0) };
+const SHAPE = { topArtists: [], topTracks: [], topAlbums: [], topGenres: [], quizTracks: [], race: { artists: [] }, monthly: Array(12).fill(0), newcomers: null };
 
 function entry(overrides = {}) {
   return { schemaVersion: 1, year: 2026, computedAt: SAME_DAY, totals: { plays: 3 }, ...structuredClone(SHAPE), meta: { rowCount: 3, queryMs: 12 }, ...overrides };
@@ -214,6 +214,7 @@ describe('recapIsValidStats', () => {
 
   test('accepts the stats shape of the year asked for', () => {
     expect(load().recapIsValidStats(valid(), 2024)).toBe(true);
+    expect(load().recapIsValidStats({ ...valid(), newcomers: { artists: 1, albums: 0, topArtists: [{ name: 'A' }], topAlbums: [] } }, 2024)).toBe(true);
   });
 
   test.each([
@@ -225,6 +226,10 @@ describe('recapIsValidStats', () => {
     ['no race artists', (e) => { e.race = {}; }],
     ['11 months', (e) => { e.monthly = Array(11).fill(0); }],
     ['a month that is not a number', (e) => { e.monthly[3] = 'x'; }],
+    ['no newcomers field (an older shape)', (e) => { delete e.newcomers; }],
+    ['newcomers that is a string', (e) => { e.newcomers = '<img src=x>'; }],
+    ['newcomer artists that are a string', (e) => { e.newcomers = { artists: 1, albums: 0, topArtists: 'x', topAlbums: [] }; }],
+    ['a newcomer album that is not an object', (e) => { e.newcomers = { artists: 0, albums: 1, topArtists: [], topAlbums: ['x'] }; }],
   ])('rejects %s', (_, change) => {
     const e = valid();
     change(e);
@@ -237,8 +242,8 @@ describe('recapIsValidStats', () => {
 });
 
 describe('recapGetYearStats', () => {
-  // The songs query, then the plays query.
-  const playRows = [[{ ID: 1 }, { ID: 2 }], [{ IDSong: 1, PlayDate: ole(2026, 3, 1) }, { IDSong: 2, PlayDate: ole(2026, 4, 1) }]];
+  // The earlier query (no earlier plays), the songs query, then the plays query.
+  const playRows = [[], [{ ID: 1 }, { ID: 2 }], [{ IDSong: 1, PlayDate: ole(2026, 3, 1) }, { IDSong: 2, PlayDate: ole(2026, 4, 1) }]];
 
   test('serves a cached past year without any database call', async () => {
     const cached = entry({ year: 2024, computedAt: '2025-01-02T10:00:00.000Z' });
@@ -258,14 +263,14 @@ describe('recapGetYearStats', () => {
     expect(app.db.getQueryResultAsync).not.toHaveBeenCalled();
   });
 
-  test('recomputes a current year cached on a previous day with the songs and plays queries', async () => {
+  test('recomputes a current year cached on a previous day with the earlier, songs and plays queries', async () => {
     const app = fakeApp({
       resultSets: playRows,
       files: { [DIR + 'recap-2026.json']: JSON.stringify(entry({ computedAt: PREVIOUS_DAY })) },
     });
     const ctx = load(app);
     const stats = await ctx.recapGetYearStats(2026, { now: NOW });
-    expect(app.db.getQueryResultAsync.mock.calls).toEqual([[ctx.recapBuildSongsQuery(2026)], [ctx.recapBuildPlaysQuery(2026)]]);
+    expect(app.db.getQueryResultAsync.mock.calls).toEqual([[ctx.recapBuildEarlierQuery(2026)], [ctx.recapBuildSongsQuery(2026)], [ctx.recapBuildPlaysQuery(2026)]]);
     expect(stats.ids).toEqual([1, 2]);
     expect(stats.year).toBe(2026);
     expect(stats.computedAt).toBe(NOW.toISOString());
@@ -279,7 +284,7 @@ describe('recapGetYearStats', () => {
   test('recomputes when nothing is cached', async () => {
     const app = fakeApp({ resultSets: playRows });
     const stats = await load(app).recapGetYearStats(2025, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(3);
     expect(stats.year).toBe(2025);
     expect(app.files[DIR + 'recap-2025.json']).toBeDefined();
   });
@@ -290,7 +295,7 @@ describe('recapGetYearStats', () => {
       files: { [DIR + 'recap-2024.json']: JSON.stringify(entry({ year: 2024, schemaVersion: 0 })) },
     });
     const stats = await load(app).recapGetYearStats(2024, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(3);
     expect(stats.schemaVersion).toBe(1);
     expect(JSON.parse(app.files[DIR + 'recap-2024.json']).schemaVersion).toBe(1);
   });
@@ -306,7 +311,7 @@ describe('recapGetYearStats', () => {
   test('recomputes when the cache file is corrupt', async () => {
     const app = fakeApp({ resultSets: playRows, files: { [DIR + 'recap-2024.json']: '{"schemaVersion":1,' } });
     const stats = await load(app).recapGetYearStats(2024, { now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(3);
     expect(stats.meta.fromCache).toBe(false);
   });
 
@@ -316,7 +321,7 @@ describe('recapGetYearStats', () => {
       files: { [DIR + 'recap-2024.json']: JSON.stringify(entry({ year: 2024 })) },
     });
     const stats = await load(app).recapGetYearStats(2024, { force: true, now: NOW });
-    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(2);
+    expect(app.db.getQueryResultAsync).toHaveBeenCalledTimes(3);
     expect(stats.meta.fromCache).toBe(false);
     expect(JSON.parse(app.files[DIR + 'recap-2024.json']).meta.rowCount).toBe(2);
   });

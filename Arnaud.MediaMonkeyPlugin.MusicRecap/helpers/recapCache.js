@@ -36,6 +36,7 @@ function recapIsValidStats(stats, year) {
     return isObject(stats) && stats.year === year && isObject(stats.totals) && Number.isFinite(stats.totals.plays) &&
         ['topArtists', 'topTracks', 'topAlbums', 'topGenres', 'quizTracks'].every(function (k) { return isList(stats[k]); }) &&
         isObject(stats.race) && isList(stats.race.artists) &&
+        (stats.newcomers === null || (isObject(stats.newcomers) && isList(stats.newcomers.topArtists) && isList(stats.newcomers.topAlbums))) &&
         Array.isArray(stats.monthly) && stats.monthly.length === 12 && stats.monthly.every(Number.isFinite);
 }
 

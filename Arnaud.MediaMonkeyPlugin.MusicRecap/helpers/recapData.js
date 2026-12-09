@@ -1,11 +1,12 @@
-// Music Recap: read-only data access. Per year two SELECTs: the songs played (once each), then the plays
-// (IDSong, PlayDate), streamed into recapStatsAccumulator (helpers/recapStats.js).
+// Music Recap: read-only data access. Per year three SELECTs: the artists and albums played before the year,
+// the songs played (once each), then the plays (IDSong, PlayDate), streamed into recapStatsAccumulator (helpers/recapStats.js).
 // Load order: recapStats.js, recapData.js, recapCache.js.
 
 // Some libraries hold broken Played rows (e.g. PlayDate -1.958, or 0.4: a time without a date). One of them
 // would hide the whole history (issue #4) or list every year from 1900, so plays before 1990 are left out:
 // no digital play history is that old. 32874 = OLE date of 1990-01-01.
-var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate >= 32874';
+var RECAP_FIRST_VALID_PLAY = 32874;
+var RECAP_YEARS_QUERY = 'SELECT MIN(PlayDate) AS FirstPlay, MAX(PlayDate) AS LastPlay FROM Played WHERE PlayDate >= ' + RECAP_FIRST_VALID_PLAY;
 
 // Songs.TrackType values that count as music: 0 music, 3 classical, 4 music video
 // (MediaMonkey's order: music, podcast, audiobook, classical, musicvideo, video, tv, videopodcast).
@@ -32,6 +33,15 @@ function recapBuildSongsQuery(year) {
         'Songs.Genre, Songs.SongLength, Songs.DateAdded FROM Songs ' +
         'WHERE Songs.TrackType IN (' + RECAP_MUSIC_TRACK_TYPES + ') ' +
         'AND Songs.ID IN (SELECT Played.IDSong FROM Played WHERE ' + recapPlayDateFilter(year) + ')';
+}
+
+// The artists and albums played before the year (from 1990, like RECAP_YEARS_QUERY): whatever is not in it is a newcomer.
+function recapBuildEarlierQuery(year) {
+    recapCheckYear(year);
+    return 'SELECT DISTINCT Songs.Artist, Songs.IDAlbum FROM Songs ' +
+        'WHERE Songs.TrackType IN (' + RECAP_MUSIC_TRACK_TYPES + ') ' +
+        'AND Songs.ID IN (SELECT Played.IDSong FROM Played WHERE Played.PlayDate >= ' + RECAP_FIRST_VALID_PLAY + ' AND Played.PlayDate < ' +
+        Number(recapYearBoundsOle(year).start) + ')';
 }
 
 // The plays of the year: two columns per play.
@@ -70,6 +80,19 @@ function recapReadSongs(qr) {
     return songs;
 }
 
+// Reads the earlier query into { artists: Set of lower-cased names, albums: Set of IDAlbum }, or null without earlier plays.
+function recapReadEarlier(qr) {
+    if (!qr || qr.eof)
+        return null;
+    var earlier = { artists: new Set(), albums: new Set() };
+    while (!qr.eof) {
+        recapSplitMulti(qr.fieldByName('Artist')).forEach(function (name) { earlier.artists.add(name.toLowerCase()); });
+        earlier.albums.add(recapNumber(qr.fieldByName('IDAlbum')));
+        qr.next();
+    }
+    return earlier;
+}
+
 // Ties a native promise to the current window's lifetime when MediaMonkey offers that.
 function recapLocalPromise(promise) {
     if (typeof window !== 'undefined' && window && typeof window.localPromise === 'function')
@@ -83,11 +106,12 @@ function recapQueryAsync(sql) {
 
 // Stats of one year: the songs once, then each play streamed into the accumulator (no array of all plays).
 async function recapLoadYearStats(year, now) {
+    var earlier = recapReadEarlier(await recapQueryAsync(recapBuildEarlierQuery(year)));
     var songs = recapReadSongs(await recapQueryAsync(recapBuildSongsQuery(year)));
-    var acc = recapStatsAccumulator(year);
+    var acc = recapStatsAccumulator(year, earlier);
     var qr = await recapQueryAsync(recapBuildPlaysQuery(year));
     while (qr && !qr.eof) {
-        // A song first played between the two queries is not in the map: that one play is left out.
+        // A song first played between the songs and plays queries is not in the map: that one play is left out.
         var song = songs.get(recapNumber(qr.fieldByName('IDSong')));
         if (song) {
             song.playDate = recapNumber(qr.fieldByName('PlayDate')); // add() only reads the row: reuse the song object

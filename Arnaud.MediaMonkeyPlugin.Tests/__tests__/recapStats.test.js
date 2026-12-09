@@ -32,8 +32,8 @@ function stats(rows) {
 }
 
 describe('OLE date helpers', () => {
-  test('schema version is 3', () => {
-    expect(ctx.RECAP_SCHEMA_VERSION).toBe(3);
+  test('schema version is 4', () => {
+    expect(ctx.RECAP_SCHEMA_VERSION).toBe(4);
   });
 
   test('year bounds are Jan 1 of the year and of the next year', () => {
@@ -71,7 +71,7 @@ describe('recapSplitMulti', () => {
 describe('computeRecapStats', () => {
   test('empty rows give zeros, empty arrays and nulls', () => {
     expect(stats([])).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       year: 2026,
       computedAt: '2026-12-03T10:00:00.000Z',
       totals: { plays: 0, minutes: 0, tracks: 0, artists: 0, albums: 0 },
@@ -87,6 +87,7 @@ describe('computeRecapStats', () => {
       longestStreak: null,
       onRepeat: null,
       newThisYear: { tracks: 0, plays: 0 },
+      newcomers: null,
       meta: { rowCount: 0, queryMs: null }
     });
   });
@@ -354,6 +355,40 @@ describe('computeRecapStats v3 fields', () => {
     const s = stats(rows);
     expect(s.race.artists.map((a) => a.name)).toEqual(['Zulu', 'Alpha', 'bravo', 'Charlie', 'delta', 'Echo']);
     expect(s.race.artists.slice(0, 5).map((a) => a.name)).toEqual(s.topArtists.map((a) => a.name));
+  });
+});
+
+describe('computeRecapStats newcomers', () => {
+  const earlier = { artists: new Set(['old', 'b']), albums: new Set([1]) };
+
+  test('artists and albums not played before the year, ranked by plays, with the year their songs were added', () => {
+    const s = ctx.computeRecapStats([
+      row({ artist: 'Old', idAlbum: 1, album: 'Old Album' }),
+      row({ artist: 'New; B', idAlbum: 2, album: 'Fresh', dateAdded: ole(2019, 5, 1) }),
+      row({ artist: 'new', idAlbum: 2, album: 'Fresh', dateAdded: ole(2026, 2, 1) }),
+      row({ artist: 'Newer', idAlbum: 3, album: 'Debut', dateAdded: ole(2026, 6, 1) }),
+      row({ artist: 'Newer', album: 'No id' }),
+    ], 2026, NOW, earlier);
+    expect(s.newcomers).toEqual({
+      artists: 2,
+      albums: 2,
+      topArtists: [{ name: 'New', plays: 2, addedYear: 2019 }, { name: 'Newer', plays: 2, addedYear: 2026 }],
+      topAlbums: [
+        { idAlbum: 2, album: 'Fresh', artist: 'Various Artists', plays: 2, addedYear: 2019 },
+        { idAlbum: 3, album: 'Debut', artist: 'Newer', plays: 1, addedYear: 2026 },
+      ],
+    });
+  });
+
+  test('no new artists or albums: zero counts and empty lists; unknown DateAdded gives a null year', () => {
+    const s = ctx.computeRecapStats([row({ artist: 'Old', idAlbum: 1 })], 2026, NOW, earlier);
+    expect(s.newcomers).toEqual({ artists: 0, albums: 0, topArtists: [], topAlbums: [] });
+    const t = ctx.computeRecapStats([row({ artist: 'X', idAlbum: 5 })], 2026, NOW, earlier);
+    expect(t.newcomers.topArtists[0].addedYear).toBeNull();
+  });
+
+  test('null without plays before the year', () => {
+    expect(stats([row()]).newcomers).toBeNull();
   });
 });
 
